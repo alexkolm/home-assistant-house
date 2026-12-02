@@ -216,6 +216,20 @@ input_number:
     mode: box
     icon: mdi:thermometer-alert
 
+  # Смещение счётчика на вводе: показание табло минус показание реле.
+  # sensor.energy_total = sensor.energy_relay_energy + это значение.
+  # Меняется при замене счётчика или сбросе реле; initial — только при создании.
+  # 24.11.2026: новый счётчик, табло 423.52 при реле 6916.7 → initial -6493.2.
+  energy_meter_offset:
+    name: Смещение счётчика энергии
+    min: -100000
+    max: 200000
+    step: 0.1
+    initial: -6493.2
+    unit_of_measurement: "kWh"
+    mode: box
+    icon: mdi:counter
+
 timer:
   bedroom_presence_off_delay:
     duration: "00:15:00"
@@ -312,17 +326,28 @@ template:
         unit_of_measurement: "kWh"
         device_class: energy
         state_class: total_increasing
+        # Показание табло = показание реле + input_number.energy_meter_offset.
+        # Смещение = показание счётчика − показание реле в момент сверки.
+        # Значение сознательно может уменьшиться (замена счётчика, его показание
+        # меньше прежней суммы). Держим предыдущее только при обрыве данных
+        # и при падении самого реле больше 1 кВт·ч — это сброс/замена реле,
+        # тогда пересчитывается смещение, а не сумма.
         state: >
-          {% set raw = states('sensor.energy_relay_energy') %}
-          {% set val = raw | float(default=None) %}
+          {% set val = states('sensor.energy_relay_energy') | float(default=None) %}
+          {% set off = states('input_number.energy_meter_offset') | float(default=None) %}
           {% set prev = this.state | float(0) %}
+          {% set prev_raw = this.attributes.get('relay_energy') | float(default=None) %}
 
-          {% if val is not none and val >= 0 %}
-            {% set new = (val + 19360.7) %}
-            {{ [new, prev] | max | round(1) }}
-          {% else %}
+          {% if val is none or val < 0 or off is none %}
             {{ prev }}
+          {% elif prev_raw is not none and val < prev_raw - 1 %}
+            {{ prev }}
+          {% else %}
+            {{ (val + off) | round(1) }}
           {% endif %}
+        attributes:
+          relay_energy: "{{ states('sensor.energy_relay_energy') }}"
+          offset: "{{ states('input_number.energy_meter_offset') }}"
 
       - name: "Atmospheric Pressure mmHg"
         unique_id: pressure_mmhg_avg
@@ -519,6 +544,19 @@ template:
             {% endfor %}
 
             {{ result.items }}
+
+
+  # Вода за сутки в литрах — для вкладки «Вода» на дашборде.
+  # Источник sensor.daily_water (utility_meter) считает в м³.
+  - sensor:
+      - name: "Water Daily Liters"
+        unique_id: water_daily_liters
+        default_entity_id: sensor.water_daily_liters
+        unit_of_measurement: "L"
+        device_class: water
+        state_class: measurement
+        icon: mdi:water-pump
+        state: "{{ (states('sensor.daily_water') | float(0) * 1000) | round(0) | int }}"
 
 
 mqtt:

@@ -18,7 +18,7 @@
 - Уведомления: `notify.send_message` на `!secret telegram_notify_entity` (групповой чат Telegram). Фото и видео — `telegram_bot.send_photo` / `telegram_bot.send_video`. Голос на Яндекс.Станции (`!secret yandex_station_livingroom`) — режим «уехали».
 - Настенная панель **openHASP** `plate1`: разметка в `pages.jsonl`, привязка к HA в `openhasp.yaml`. Топики панели: `hasp/plate1/...`.
 - Погода: `weather.forecast_house_lenina`. Прогноз для панели готовит trigger-template `sensor.openhasp_weather_daily` и макросы `custom_templates/weather_helpers.jinja`.
-- Дашборд в YAML-режиме: `ui-lovelace.yaml`. Вкладки: Сервер HA, Дом, Погода, Учет ресурсов, Отопление. Lovelace тянет `button-card` и `webrtc-camera` из `/local/community/` — этих файлов в git нет.
+- Дашборд в YAML-режиме: `ui-lovelace.yaml`. Вкладки: Сервер HA, Дом, Отопление, Погода, Электричество, Вода. Lovelace тянет `button-card` и `webrtc-camera` из `/local/community/` — этих файлов в git нет.
 - Люди: `device_tracker.alex`, `device_tracker.tanya` в `group.family`.
 
 ## Файлы
@@ -74,7 +74,7 @@ Away не включается сам. Если `group.family` = `not_home` до
 - **Протечка:** одна автоматизация на перекрытие воды и оповещение.
 - **Камера кошки:** `switch.ipcam_plug` включается, когда `group.family` становится `not_home`, и выключается, когда кто-то из `device_tracker.alex` / `device_tracker.tanya` дома. Выключение не стоит после Telegram: таймаут бота обрывает сценарий. Повторно гасит розетку `ipcam_off_while_home` (приход, включение розетки, старт HA, каждые 5 минут).
 - **Связь:** `input_boolean.notify_offline` и алерт о потере устройств; флаг сам возвращается через 48 часов.
-- **Учёт:** суточные `utility_meter` энергии (общий и котёл) и воды. Вода: импульсы `zigbee2mqtt_poe/impulse_counter` → м³ с постоянным смещением `+ 21.925`. Электричество: `sensor.energy_total` прибавляет к `sensor.energy_relay_energy` смещение `19360.7` и не даёт значению упасть. Смещения не удалять — это продолжение счётчика после обнуления.
+- **Учёт:** суточные `utility_meter` энергии (общий и котёл) и воды. Вода: импульсы `zigbee2mqtt_poe/impulse_counter` → м³ с постоянным смещением `+ 21.925`. Вкладка «Вода» показывает сутки в литрах — `sensor.water_daily_liters` (template от `sensor.daily_water` × 1000). Электричество: `sensor.energy_total` = `sensor.energy_relay_energy` + `input_number.energy_meter_offset` (сейчас `-6493.2` кВт·ч — подогнано под табло нового счётчика `423.52` кВт·ч, заменён 24.11.2026). Смещение живёт в helper'е, а не в шаблоне: при следующей замене прибора правится `input_number.set_value`, YAML не трогается. Ограничителя «значение не падает» больше нет — после смены счётчика показание законно уменьшается; прежнее значение держится только при обрыве данных и при падении самого реле больше 1 кВт·ч (сброс реле). Смещения не удалять — это продолжение счётчика после обнуления. Панель «Энергия» и `utility_meter` считают от `sensor.energy_relay_energy`, так что корректировка видна только на карточках `energy_total`.
 - **Давление:** `sensor.atmospheric_pressure_mmhg` — среднее `yard` и `podval` (ноль считается отсутствием данных), перевод hPa→мм рт. ст. (`× 0.750062`) и поправка `+ 7`.
 - Закат шлёт сообщение с температурами — heartbeat, что HA жив. Свет гасится, если горит дольше 5 часов. Полив: напоминание по влажности почвы.
 
@@ -84,20 +84,28 @@ Away не включается сам. Если `group.family` = `not_home` до
 
 `python check_haos_drift.py` в этот момент: код совпадает с `/homeassistant`, 13 файлов. Markdown скрипт не сравнивает.
 
+1 декабря 2026 в папку перенесены правки, сделанные с сервера Hermes 24–27 ноября (смещение счётчика энергии, литры воды, вкладки дашборда). После этого `check_haos_drift.py` с этого компьютера: код совпадает с HAOS, 13 файлов.
+
+С Hermes HAOS виден через Tailscale. На 17 ноября там проверен только вход `hassio` по паролю; ключ добавлен, но `ssh -o BatchMode=yes` отвечал `Permission denied (publickey,password)`, поэтому с Hermes `check_haos_drift.py` не запускается. В интерактивной оболочке аддона `id` показывает `root`, хотя вход как `hassio`.
+
 Платформа — виртуальная машина KVM, плата `ova`, ядро `6.18.58-haos`. HAOS **18.4** загружен со слота A, слот B хранит 18.3, оба помечены хорошими. Диск 30.8 ГБ (занято 13.2, свободно 16.3). Имя хоста `homeassistant`. NTP включён (`use_ntp: true`); флаг `dt_synchronized` в момент проверки был выключен.
 
-Версии: Core **2026.11.1**, к установке есть **2026.11.2**. Supervisor **2026.11.0**, канал stable, `healthy` и `supported`. Платформа `notify` с `platform: telegram` в этом Core уже нет — текст уходит через `notify.send_message`.
+Версии: Core **2026.11.2** (по SSH-баннеру, заход с Hermes 17 ноября вечером; днём было 2026.11.1). Supervisor **2026.11.0**, канал stable, `healthy` и `supported`. Платформа `notify` с `platform: telegram` в этом Core уже нет — текст уходит через `notify.send_message`.
 
-Аддоны все запущены, обновлений аддонов нет:
+Снимок 2 декабря 2026 с этого компьютера (`ssh haos-house`, ключ): Core **2026.11.2**, к установке **2026.11.3**. HAOS **18.4** (слот A), Supervisor **2026.11.0**, `healthy`, `supported`, проблем в resolution нет. Диск 30.8 ГБ (занято 13.3, свободно 16.2). `dt_synchronized` по-прежнему выключен. `check_haos_drift.py`: код совпадает, 13 файлов.
+
+Выкладка на HAOS: файлы в `/homeassistant` принадлежат `root`, пользователь `hassio` пишет через `sudo -n`. Порядок: `check_haos_drift.py`, сверить хеш живого файла, копия рядом `<файл>.bak-ГГГГММДД`, залить с LF. 2 декабря 2026 так выложен `ui-lovelace.yaml` без строк «Утечка газа» и «Уровень загазованности» (`binary_sensor.gas_sensor`, `sensor.gas_sensor` — датчика нет ни в реестре HA, ни в Zigbee2MQTT); прежняя версия — `ui-lovelace.yaml.bak-20261202`. Остальные 127 сущностей дашборда на сервере есть.
+
+Аддоны все запущены, обновлений аддонов нет (версии на 2 декабря; Zigbee2MQTT, go2rtc и Hikvision обновились после 17 ноября):
 
 | Аддон | Версия |
 |---|---|
 | Advanced SSH & Web Terminal | 24.2.1 |
 | Tailscale | 0.30.7 |
 | Mosquitto broker | 7.1.3 |
-| Zigbee2MQTT | 2.14.3-1 |
-| go2rtc | 1.9.15 |
-| Hikvision Doorbell | 3.0.34 |
+| Zigbee2MQTT | 2.14.4-1 |
+| go2rtc | 1.10.0 |
+| Hikvision Doorbell | 3.0.35 |
 | File editor | 6.3.1 |
 | Home Assistant Google Drive Backup | 0.112.1 |
 

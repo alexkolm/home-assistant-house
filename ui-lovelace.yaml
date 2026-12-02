@@ -138,10 +138,6 @@ views:
       - entity: switch.kitchen_led_relay
         name: Подсветка раковины
         icon: mdi:led-strip
-      - entity: binary_sensor.gas_sensor
-        name: Утечка газа
-      - entity: sensor.gas_sensor
-        name: Уровень загазованности
       - entity: binary_sensor.leak_kitchen_water_leak
         name: Протечка в кухне
       - entity: switch.gas_usb
@@ -212,143 +208,6 @@ views:
         name: Сенсор присутствия
         icon: mdi:motion-sensor  
       title: Душевая
-
-- title: Погода
-  id: main
-  icon: mdi:weather-partly-cloudy
-  cards:
-    - type: vertical-stack
-      cards:
-        - type: weather-forecast
-          entity: weather.forecast_house_lenina
-          show_forecast: true
-          name: Шадринск
-
-        - type: entities
-          show_header_toggle: false
-          entities:
-            - entity: sensor.yard_sensor_temperature
-              name: Температура
-            - entity: sensor.yard_temperature_min_24h
-              name: Минимум за сутки
-              icon: mdi:thermometer-minus
-            - entity: sensor.yard_temperature_max_24h
-              name: Максимум за сутки
-              icon: mdi:thermometer-plus
-            - entity: sensor.yard_sensor_humidity
-              name: Влажность
-          title: Двор
-
-        - type: entities
-          show_header_toggle: false
-          entities:
-            - entity: sensor.next_sunrise
-              name: Следующий рассвет
-              icon: mdi:weather-sunset-up
-            - entity: sensor.next_sunset
-              name: Следующий закат
-              icon: mdi:weather-sunset-down
-          title: Солнце
-
-        - type: history-graph
-          title: "Атмосферное давление за последние 96 часов"
-          hours_to_show: 96
-          entities:
-            - entity: sensor.atmospheric_pressure_mmhg
-              name: "Давление (сред.)"
-
-        - type: history-graph
-          title: "Температура в доме за последние 96 часов"
-          hours_to_show: 96
-          entities:
-            - entity: sensor.bedroom_sensor_temperature
-              name: "Спальня"
-              color: blue
-            - entity: sensor.livingroom_sensor_temperature
-              name: "Гостиная"
-              color: yellow
-            - entity: sensor.livingroom_thermostat_target
-              name: "Целевая"
-              color: red
-
-        - type: history-graph
-          title: "Влажность в доме за последние 96 часов"
-          hours_to_show: 96
-          entities:
-            - sensor.bedroom_sensor_humidity
-            - entity: sensor.bedroom_sensor_humidity
-              name: Спальня
-            - sensor.livingroom_sensor_humidity
-            - entity: sensor.livingroom_sensor_humidity
-              name: Гостиная
-
-        - type: history-graph
-          title: "Температура вне дома за последние 96 часов"
-          hours_to_show: 96
-          entities:
-            - sensor.podval_sensor_temperature
-            - entity: sensor.podval_sensor_temperature
-              name: Подвал
-            - sensor.yard_sensor_temperature
-            - entity: sensor.yard_sensor_temperature
-              name: Двор
-            - sensor.pogreb_sensor_temperature
-            - entity: sensor.pogreb_sensor_temperature
-              name: Погреб
-
-- title: Учет ресурсов
-  id: counters
-  icon: mdi:counter
-  cards:
-    - type: vertical-stack
-      cards:
-        - type: entities
-          show_header_toggle: false     
-          entities:
-            - entity: sensor.daily_energy_main
-              name: Потреблено энергии с начала суток
-              icon: mdi:lightning-bolt  
-            - entity: sensor.energy_total
-              name: Показания счетчика на вводе в дом
-              icon: mdi:counter                
-            - entity: sensor.daily_water
-              name: Израсходовано воды с начала суток
-              icon: mdi:water-pump  
-            - entity: sensor.water_consumption_cubic_meters
-              name: Показания водомера на вводе в дом
-              icon: mdi:counter 
-          title: Потребление ресурсов
-
-        - type: history-graph  
-          title: "Энергопотребление в доме за 4 суток"
-          hours_to_show: 96
-          entities:
-            - sensor.daily_energy_main
-
-        - type: history-graph  
-          title: "Потребление воды в доме за 4 суток"
-          hours_to_show: 96
-          entities:
-            - sensor.daily_water
-
-        - type: history-graph  
-          title: "Напряжение в доме за 96 часов"
-          hours_to_show: 96
-          entities:
-            - sensor.energy_relay_voltage
-
-        - type: history-graph  
-          title: "Энергопотребление дома за последние сутки"
-          hours_to_show: 24
-          entities:
-            - entity: sensor.energy_relay_power
-              name: Дом 
-            - entity: sensor.boiler_plug_power
-              name: Водонагреватель  
-            - entity: sensor.freezer_plug_power
-              name: Холодильник  
-            - entity: sensor.boiler_relay_power
-              name: "Электрокотел"
 
 - title: Отопление
   id: gas
@@ -439,8 +298,6 @@ views:
           entities:
             - entity: input_number.boiler_starts_last_hour
               name: "Текущий час"
-            - entity: input_number.boiler_starts_previous_hour
-              name: "Предыдущий час"
 
         - type: history-graph
           title: "Температура по комнатам и виртуальное реле"
@@ -456,3 +313,161 @@ views:
               name: "Целевая"
               color: red
             - entity: switch.virtual_heating_relay
+- title: Погода
+  id: main
+  icon: mdi:weather-partly-cloudy
+  cards:
+    - type: vertical-stack
+      cards:
+        - type: weather-forecast
+          entity: weather.forecast_house_lenina
+          show_forecast: true
+          name: Шадринск
+
+        - type: entities
+          show_header_toggle: false
+          entities:
+            - entity: sensor.yard_sensor_temperature
+              name: Температура
+            - entity: sensor.yard_temperature_min_24h
+              name: Минимум за сутки
+              icon: mdi:thermometer-minus
+            - entity: sensor.yard_temperature_max_24h
+              name: Максимум за сутки
+              icon: mdi:thermometer-plus
+            - entity: sensor.yard_sensor_humidity
+              name: Влажность
+          title: Двор
+
+        - type: entities
+          show_header_toggle: false
+          entities:
+            - entity: sensor.next_sunrise
+              name: Следующий рассвет
+              icon: mdi:weather-sunset-up
+            - entity: sensor.next_sunset
+              name: Следующий закат
+              icon: mdi:weather-sunset-down
+          title: Солнце
+
+        - type: history-graph
+          title: "Атмосферное давление за последние 96 часов"
+          hours_to_show: 96
+          entities:
+            - entity: sensor.atmospheric_pressure_mmhg
+              name: "Давление (сред.)"
+
+        - type: history-graph
+          title: "Температура в доме за последние 96 часов"
+          hours_to_show: 96
+          entities:
+            - entity: sensor.bedroom_sensor_temperature
+              name: "Спальня"
+              color: blue
+            - entity: sensor.livingroom_sensor_temperature
+              name: "Гостиная"
+              color: yellow
+            - entity: sensor.livingroom_thermostat_target
+              name: "Целевая"
+              color: red
+
+        - type: history-graph
+          title: "Влажность в доме за последние 96 часов"
+          hours_to_show: 96
+          entities:
+            - sensor.bedroom_sensor_humidity
+            - entity: sensor.bedroom_sensor_humidity
+              name: Спальня
+            - sensor.livingroom_sensor_humidity
+            - entity: sensor.livingroom_sensor_humidity
+              name: Гостиная
+
+        - type: history-graph
+          title: "Температура вне дома за последние 96 часов"
+          hours_to_show: 96
+          entities:
+            - sensor.podval_sensor_temperature
+            - entity: sensor.podval_sensor_temperature
+              name: Подвал
+            - sensor.yard_sensor_temperature
+            - entity: sensor.yard_sensor_temperature
+              name: Двор
+            - sensor.pogreb_sensor_temperature
+            - entity: sensor.pogreb_sensor_temperature
+              name: Погреб
+
+
+- title: Электричество
+  id: counters
+  icon: mdi:lightning-bolt
+  cards:
+    - type: vertical-stack
+      cards:
+        - type: entities
+          show_header_toggle: false     
+          entities:
+            - entity: sensor.daily_energy_main
+              name: Потреблено энергии с начала суток
+              icon: mdi:lightning-bolt  
+            - entity: sensor.energy_total
+              name: Показания счетчика на вводе в дом
+              icon: mdi:counter                
+          title: Потребление энергии
+
+        - type: history-graph  
+          title: "Энергопотребление в доме за 4 суток"
+          hours_to_show: 96
+          entities:
+            - sensor.daily_energy_main
+
+        - type: history-graph  
+          title: "Напряжение в доме за 96 часов"
+          hours_to_show: 96
+          entities:
+            - sensor.energy_relay_voltage
+
+        - type: history-graph  
+          title: "Энергопотребление дома за последние сутки"
+          hours_to_show: 24
+          entities:
+            - entity: sensor.energy_relay_power
+              name: Дом 
+            - entity: sensor.boiler_plug_power
+              name: Водонагреватель  
+            - entity: sensor.freezer_plug_power
+              name: Холодильник  
+            - entity: sensor.boiler_relay_power
+              name: "Электрокотел"
+
+- title: Вода
+  id: water
+  icon: mdi:faucet
+  cards:
+    - type: entities
+      show_header_toggle: false
+      title: Потребление воды
+      entities:
+        - entity: sensor.water_daily_liters
+          name: Израсходовано воды с начала суток
+          icon: mdi:water-pump
+        - entity: sensor.water_consumption_cubic_meters
+          name: Показания водомера на вводе в дом
+          icon: mdi:counter
+
+    - type: entities
+      show_header_toggle: false
+      title: Водоснабжение и протечки
+      entities:
+        - entity: switch.water_isolation_valve
+          name: Кран на вводе воды
+          icon: mdi:valve
+        - entity: binary_sensor.leak_kitchen_water_leak
+          name: Протечка в кухне
+        - entity: binary_sensor.leak_toilet_water_leak
+          name: Протечка в туалете
+
+    - type: history-graph
+      title: "Потребление воды в доме за 4 суток"
+      hours_to_show: 96
+      entities:
+        - sensor.daily_water
