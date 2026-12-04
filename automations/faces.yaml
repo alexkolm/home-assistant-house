@@ -1,0 +1,157 @@
+# ---------------------------------------------------------------------
+# Сбор кадров для будущего распознавания хозяев у калитки. Этап 1:
+# только копим ролик, кадры и журнал /media/faces/calls.jsonl.
+# Калитку эти автоматизации не открывают, в Telegram не пишут.
+#
+# Ролик пишет camera.record с lookback: у camera.domofon_video включена
+# «Предзагрузка потока», поэтому в ролик попадают ~16 с до нажатия.
+# Ролик, кадры и пинг телефонов — faces_call.py (shell_command.faces_*).
+# ---------------------------------------------------------------------
+
+- id: faces_capture_on_ring
+  alias: Лица — захват вызова домофона
+  description: >
+    По нажатию кнопки вызова: частый пинг телефонов хозяев (90 с),
+    ролик с запасом назад 15 с и 8 с вперёд,
+    нарезка кадров. Через ~95 с после нажатия — одна строка
+    в журнал с контекстом: кто из телефонов был дома, когда открыли,
+    чем открыли, светло или темно, температура на улице.
+  mode: queued
+  max: 3
+  triggers:
+    - trigger: state
+      entity_id: sensor.domofon_call_state
+      to: ringing
+  actions:
+    - variables:
+        ring_ts: "{{ now().isoformat(timespec='milliseconds') }}"
+        call_dir: "/media/faces/calls/{{ now().strftime('%Y-%m-%d/%H%M%S') }}"
+        phones_at_ring: >
+          {% set ns = namespace(d={}) %}
+          {% for p in ['alex', 'tanya'] %}
+            {% set s = states['device_tracker.' ~ p] %}
+            {% set ns.d = dict(ns.d, **{p: {
+                 'state': s.state if s else 'missing',
+                 'changed_s_ago': ((now() - s.last_changed).total_seconds()) | round(0) if s else none
+               }}) %}
+          {% endfor %}
+          {{ ns.d }}
+    # Пинг первым: он же создаёт папку вызова, куда пишет camera.record.
+    - action: shell_command.faces_probe
+      continue_on_error: true
+      data:
+        call_dir: "{{ call_dir }}"
+    - action: camera.record
+      continue_on_error: true
+      target:
+        entity_id: camera.domofon_video
+      data:
+        filename: "{{ call_dir }}/clip.mp4"
+        duration: 8
+        lookback: 15
+    # camera.record держит шаг ~9 с, пока пишет ролик, — калитку часто открывают
+    # раньше. Поэтому открытие ловит отдельная faces_gate_open, а gate_open_s
+    # faces_call.py находит по журналу при записи строки вызова.
+    - action: shell_command.faces_extract
+      continue_on_error: true
+      data:
+        call_dir: "{{ call_dir }}"
+    # Пинг идёт 90 с от нажатия — дождаться его результата.
+    - delay:
+        seconds: "{{ [0, 95 - (now() - as_datetime(ring_ts)).total_seconds()] | max | int }}"
+    - variables:
+        record: >
+          {% set ring = as_datetime(ring_ts) %}
+          {% macro ago(ent) -%}
+            {%- set t = state_attr(ent, 'last_triggered') -%}
+            {{- ((t - ring).total_seconds()) | round(1) if t and t >= ring else none -}}
+          {%- endmacro %}
+          {% set ns = namespace(now={}) %}
+          {% for p in ['alex', 'tanya'] %}
+            {% set ns.now = dict(ns.now, **{p: states('device_tracker.' ~ p)}) %}
+          {% endfor %}
+          {{ {
+            'v': 1,
+            'ts': ring_ts,
+            'event': 'ring',
+            'ha_open_s': ago('automation.gate_open_2') | float(none),
+            'zigbee_open_s': ago('automation.domofon_otkryt_s_knopki_zigbee') | float(none),
+            'phones_at_ring': phones_at_ring,
+            'phones_after': ns.now,
+            'sun': states('sun.sun'),
+            'sun_elevation': state_attr('sun.sun', 'elevation'),
+            'outdoor_c': states('sensor.yard_sensor_temperature') | float(none)
+          } }}
+    - action: shell_command.faces_log
+      continue_on_error: true
+      data:
+        call_dir: "{{ call_dir }}"
+        payload_b64: "{{ record | to_json | base64_encode | replace('\n', '') }}"
+
+- id: faces_phone_arrival
+  alias: Лица — телефон хозяина появился в Wi-Fi
+  description: >
+    Каждый переход телефона not_home → home пишется в журнал, даже без
+    вызова: так видно, как часто хозяева приходят, не звоня, и сколько
+    секунд прошло от последнего вызова (считает faces_call.py).
+  mode: queued
+  max: 5
+  triggers:
+    - trigger: state
+      entity_id:
+        - device_tracker.alex
+        - device_tracker.tanya
+      from: not_home
+      to: home
+  actions:
+    - variables:
+        record: >
+          {{ {
+            'v': 1,
+            'ts': now().isoformat(timespec='seconds'),
+            'event': 'phone_home',
+            'person': trigger.to_state.object_id,
+            'away_s': ((trigger.to_state.last_changed - trigger.from_state.last_changed).total_seconds()) | round(0)
+          } }}
+    - action: shell_command.faces_log
+      continue_on_error: true
+      data:
+        call_dir: "-"
+        payload_b64: "{{ record | to_json | base64_encode | replace('\n', '') }}"
+
+- id: faces_gate_open
+  alias: Лица — калитка открыта
+  description: >
+    Каждое срабатывание реле калитки (с панели, кнопкой, из HA) пишется
+    в журнал. По этим строкам faces_call.py ставит gate_open_s в строку
+    вызова; открытия без вызова тоже видны.
+  mode: queued
+  max: 5
+  triggers:
+    - trigger: state
+      entity_id: switch.domofon_door_relay_0
+      from: "off"
+      to: "on"
+  actions:
+    - variables:
+        record: >
+          {{ {
+            'v': 1,
+            'ts': trigger.to_state.last_changed.astimezone(now().tzinfo).isoformat(timespec='milliseconds'),
+            'event': 'gate_open'
+          } }}
+    - action: shell_command.faces_log
+      continue_on_error: true
+      data:
+        call_dir: "-"
+        payload_b64: "{{ record | to_json | base64_encode | replace('\n', '') }}"
+
+- id: faces_prune_clips
+  alias: Лица — очистка старых роликов
+  description: Ролики старше 30 дней удаляются, кадры и журнал остаются.
+  mode: single
+  triggers:
+    - trigger: time
+      at: "04:20:00"
+  actions:
+    - action: shell_command.faces_prune

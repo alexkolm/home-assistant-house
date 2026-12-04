@@ -642,16 +642,16 @@
     - condition: state
       entity_id: number.plate1_page_number
       state: '4'
+  # Кадр 480×270 уже в формате LVGL (.bin, RGB565) готовит VM rtsp
+  # (192.168.0.101, ffmpeg-snapshot.service), панель забирает его сама по ссылке.
+  # Раньше здесь был openhasp.push_image со snapshot.jpg: HA тратил ~0,7 с CPU
+  # на перекодировку каждого кадра. JPEG по ссылке прошивка rc13 не открывает.
+  # Откат — вернуть push_image (obj p4b1, image .../snapshot.jpg, 480×270).
   actions:
-    - action: openhasp.push_image
-      continue_on_error: true
-      target:
-        entity_id: openhasp.plate1
+    - action: mqtt.publish
       data:
-        obj: p4b1
-        image: http://192.168.0.101/snapshot.jpg
-        width: 480
-        height: 270
+        topic: hasp/plate1/command/p4b1.src
+        payload: http://192.168.0.101/snapshot.bin
   mode: restart
 
 - id: munute_tact
@@ -707,6 +707,40 @@
       data:
         topic: hasp/plate1/command/p0b2.text
         payload: 'Стр: {{ trigger.payload }}'
+
+# После рестарта HA (и HAOS) компонент openHASP 0.7.9 включает подсветку
+# панели: восстановленное состояние у него строка "off", а refresh() шлёт
+# "on" для любого непустого _state. Ответ панели "backlight off" приходит
+# раньше, чем HA подписывается на топик, и не спасает. Если панель уже в
+# idle long, перехода простоя больше не будет, и экран горит до касания
+# (воспроизведено 3 декабря 2026 рестартом Core). Здесь после старта и
+# после возврата панели в MQTT спрашиваем у неё idle и гасим подсветку
+# через сущность, чтобы и HA знал правильное состояние.
+- id: panel_backlight_resync
+  alias: Панель plate1 — погасить подсветку после рестарта
+  mode: restart
+  triggers:
+    - trigger: homeassistant
+      event: start
+    - trigger: mqtt
+      topic: hasp/plate1/LWT
+      payload: online
+  actions:
+    - delay: "00:00:20"
+    - action: mqtt.publish
+      data:
+        topic: hasp/plate1/command
+        payload: statusupdate
+    - wait_for_trigger:
+        - trigger: mqtt
+          topic: hasp/plate1/state/statusupdate
+      timeout: "00:00:10"
+      continue_on_timeout: false
+    - condition: template
+      value_template: "{{ wait.trigger.payload_json.idle == 'long' }}"
+    - action: light.turn_off
+      target:
+        entity_id: light.plate1_backlight
 
 - id: livingroom_light
   alias: Переключение основного света в гостиной

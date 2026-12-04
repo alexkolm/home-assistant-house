@@ -13,6 +13,7 @@
 !/custom_templates/boiler_link.jinja
 !/boiler_link_trim.py
 !/boiler_link_append.py
+!/faces_call.py
 !/check_haos_drift.py
 
 # ==================================================

@@ -397,6 +397,104 @@ views:
               name: Погреб
 
 
+- title: Камеры
+  path: cameras
+  icon: mdi:cctv
+  type: sections
+  max_columns: 2
+  sections:
+    - type: grid
+      cards:
+        # camera.domofon_video — generic-камера домофона (поток RTSP).
+        # camera.domofon_audio (ffmpeg) нужна для записи клипов, на дашборд не выводится.
+        - type: picture-entity
+          entity: camera.domofon_video
+          name: Домофон
+          camera_view: live
+          show_name: true
+          show_state: false
+          aspect_ratio: "16:9"
+          tap_action:
+            action: navigate
+            navigation_path: /lovelace/cam-domofon
+
+        - type: picture-entity
+          entity: camera.parking_sub
+          name: Парковка
+          camera_view: live
+          show_name: true
+          show_state: false
+          aspect_ratio: "16:9"
+          tap_action:
+            action: navigate
+            navigation_path: /lovelace/cam-parking
+
+# Скрытые страницы камер: открываются тапом по превью на вкладке «Камеры».
+- title: Домофон
+  path: cam-domofon
+  icon: mdi:doorbell-video
+  visible: false
+  type: sections
+  max_columns: 1
+  sections:
+    - type: grid
+      cards:
+        - type: button
+          name: ← Все камеры
+          icon: mdi:arrow-left
+          show_state: false
+          tap_action:
+            action: navigate
+            navigation_path: /lovelace/cameras
+        - type: picture-entity
+          entity: camera.domofon_video
+          name: Домофон
+          camera_view: live
+          show_name: true
+          show_state: false
+          aspect_ratio: "16:9"
+        - type: button
+          entity: switch.domofon_door_rest
+          name: Открыть калитку
+          icon: mdi:door-open
+          show_state: false
+          tap_action:
+            action: toggle
+            confirmation:
+              text: Открыть калитку?
+
+
+- title: Парковка
+  path: cam-parking
+  icon: mdi:car
+  visible: false
+  type: sections
+  max_columns: 1
+  sections:
+    - type: grid
+      cards:
+        - type: button
+          name: ← Все камеры
+          icon: mdi:arrow-left
+          show_state: false
+          tap_action:
+            action: navigate
+            navigation_path: /lovelace/cameras
+        - type: picture-entity
+          entity: camera.parking
+          name: Парковка — основной поток
+          camera_view: live
+          show_name: true
+          show_state: false
+          aspect_ratio: "16:9"
+        - type: picture-entity
+          entity: camera.parking_sub
+          name: Парковка — субпоток
+          camera_view: live
+          show_name: true
+          show_state: false
+          aspect_ratio: "16:9"
+
 - title: Электричество
   id: counters
   icon: mdi:lightning-bolt

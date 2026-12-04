@@ -34,6 +34,15 @@ camera:
   - platform: ffmpeg
     name: domofon_audio
     input: !secret domofon_rtsp_url
+  # Парковка — канал видеорегистратора (DVR Xiongmai/XMEye, RTSP вида
+  # .../user=...&password=...&channel=N&stream=0.sdp; stream=0 основной, 1 субпоток).
+  # Превью на вкладке «Камеры» — субпоток, основной поток — на странице cam-parking.
+  - platform: ffmpeg
+    name: parking
+    input: !secret parking_rtsp_url
+  - platform: ffmpeg
+    name: parking_sub
+    input: !secret parking_sub_rtsp_url
 
 shell_command:
   record_domofon_video: !secret domofon_record_cmd
@@ -56,6 +65,12 @@ shell_command:
     find /config/www -maxdepth 1 -type f \( -name 'domofon_[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]_[0-9][0-9][0-9][0-9][0-9][0-9].jpg' -o -name 'domofon_[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]_[0-9][0-9][0-9][0-9][0-9][0-9].mp4' \) -mmin +1440 -delete
   trim_boiler_link_log: python3 /config/boiler_link_trim.py
   boiler_link_append: "python3 /config/boiler_link_append.py {{ payload_b64 }}"
+  # Сбор кадров вызова домофона для распознавания хозяев (automations/faces.yaml).
+  # Всё пишется в /media/faces, не в /config/www.
+  faces_probe: "python3 /config/faces_call.py probe {{ call_dir }}"
+  faces_extract: "python3 /config/faces_call.py extract {{ call_dir }}"
+  faces_log: "python3 /config/faces_call.py log {{ call_dir }} {{ payload_b64 }}"
+  faces_prune: python3 /config/faces_call.py prune
 
 rest_command:
   domofon_open_door:
@@ -205,27 +220,29 @@ input_number:
     icon: mdi:snowflake
 
   # Пока до цели гостиной больше этого значения, livingroom_heat_cycle_cap
-  # не ставит 12-минутный предел. initial только при создании сущности.
+  # не ставит 12-минутный предел. initial здесь нет намеренно: с ним HA
+  # ставит это значение на КАЖДОМ старте, без него — восстанавливает
+  # последнее, выставленное на карточке. Рабочее значение 0.6 °C (декабрь 2026).
   livingroom_overheat_delta:
     name: Дельта защиты от перетопа
     min: 0.3
     max: 2.5
     step: 0.1
-    initial: 0.9
     unit_of_measurement: "°C"
     mode: box
     icon: mdi:thermometer-alert
 
   # Смещение счётчика на вводе: показание табло минус показание реле.
   # sensor.energy_total = sensor.energy_relay_energy + это значение.
-  # Меняется при замене счётчика или сбросе реле; initial — только при создании.
-  # 24.11.2026: новый счётчик, табло 423.52 при реле 6916.7 → initial -6493.2.
+  # Меняется при замене счётчика или сбросе реле через input_number.set_value.
+  # initial здесь нет намеренно: с ним HA возвращал бы значение на каждом старте.
+  # 24.11.2026: новый счётчик, табло 423.52 при реле 6916.7 → -6493.2.
+  # 03.12.2026: табло 467.63 при реле 7014.2 → подгонка, см. AGENTS.md.
   energy_meter_offset:
     name: Смещение счётчика энергии
     min: -100000
     max: 200000
     step: 0.1
-    initial: -6493.2
     unit_of_measurement: "kWh"
     mode: box
     icon: mdi:counter

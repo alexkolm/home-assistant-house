@@ -14,7 +14,10 @@
 # input_number.livingroom_overheat_delta, вызов не режется: это выход из сна
 # и из режима «уехали». Когда дельта становится не больше этой настройки,
 # livingroom_heat_cycle_cap выключает реле через 12 минут. Дальше термостат ждёт новое показание
-# и не включается раньше чем через 5 минут. Допуски 0.1/0.
+# и не включается раньше чем через 5 минут. Допуски 0.1/0. Aqara гостиной
+# может молчать больше часа, поэтому livingroom_heat_rearm_stale_sensor
+# включает реле снова после 20 минут паузы, если по последнему показанию
+# всё ещё холоднее цели.
 # В Telegram смена heat/off не пишется: циклы топки слишком частые.
 # =====================================================================
 
@@ -291,6 +294,20 @@
            and states('sensor.livingroom_sensor_temperature') != 'unknown'
            and states('sensor.bedroom_sensor_temperature') != 'unknown'
            and states('input_text.heating_sensor_recover_since') not in ['unknown', 'unavailable'] }}
+    # Рестарт HA: на остановке и старте MQTT-датчики несколько секунд
+    # unavailable. Это не обрыв — иначе каждый рестарт уводит источник
+    # в none, потом в спальню, с двумя сообщениями в Telegram.
+    # Недоступность засчитываем, только если она держится 10 минут.
+    - condition: template
+      value_template: >
+        {% set ns = namespace(ok=true) %}
+        {% for e in ['sensor.livingroom_sensor_temperature', 'sensor.bedroom_sensor_temperature'] %}
+          {% if states(e) == 'unavailable'
+                and (now() - states[e].last_changed).total_seconds() < 600 %}
+            {% set ns.ok = false %}
+          {% endif %}
+        {% endfor %}
+        {{ ns.ok }}
   variables:
     living_limit: "5400"
     bedroom_limit: "10800"
@@ -438,7 +455,7 @@
     спальня. Если температуру или порог прочитать нельзя, предел ставится
     сразу, без длинного вызова вслепую.
   variables:
-    overheat_delta: "{{ states('input_number.livingroom_overheat_delta') | float(0.9) }}"
+    overheat_delta: "{{ states('input_number.livingroom_overheat_delta') | float(0.6) }}"
   triggers:
     - trigger: state
       id: relay_on
@@ -564,6 +581,49 @@
         message: >
           Отсечка топки: 12 минут у цели,
           сейчас {{ states('sensor.heating_control_temperature') }}°C
+  mode: single
+
+- id: livingroom_heat_rearm_stale_sensor
+  alias: Гостиная — повторная топка, пока датчик молчит
+  description: >
+    generic_thermostat решает, включать ли тепло, только по новому
+    показанию. Aqara в гостиной шлёт пакет при заметном изменении или
+    примерно раз в час, поэтому после отсечки по 12-минутному пределу
+    пауза была случайной: 1–3 декабря 2026 медиана 26 минут, половина
+    длиннее 30, 3 декабря 63 минуты с падением 24.68 → 23.76 °C.
+    Если реле выключено 20 минут, термостат в heat, а последнее известное
+    показание ниже цели не меньше чем на допуск термостата 0.1 °C,
+    реле включается снова. Предел топки отрабатывает как обычно, так что
+    пока датчик молчит, цикл 12 минут топки / 20 минут паузы. Пришедшее
+    показание снова отдаёт решение термостату. Неизвестная температура
+    (источник none) реле не включает.
+  triggers:
+    - trigger: state
+      entity_id: switch.virtual_heating_relay
+      to: "off"
+      for: "00:20:00"
+  conditions:
+    - condition: state
+      entity_id: climate.livingroom_thermostat
+      state: heat
+    - condition: template
+      value_template: >
+        {% set target = state_attr('climate.livingroom_thermostat', 'temperature') | float(none) %}
+        {% set current = states('sensor.heating_control_temperature') | float(none) %}
+        {{ target is not none and current is not none and (target - current) >= 0.099 }}
+  actions:
+    - action: switch.turn_on
+      target:
+        entity_id: switch.virtual_heating_relay
+    - action: logbook.log
+      data:
+        name: "Котёл"
+        entity_id: switch.virtual_heating_relay
+        message: >
+          Повторная топка: 20 минут без тепла, датчик молчит с
+          {{ as_local(states.sensor.heating_control_temperature.last_changed).strftime('%H:%M') }},
+          цель {{ state_attr('climate.livingroom_thermostat', 'temperature') }}°C,
+          последнее показание {{ states('sensor.heating_control_temperature') }}°C
   mode: single
 
 - id: away_reminder

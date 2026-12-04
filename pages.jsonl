@@ -285,24 +285,16 @@
   "x":0,"y":0,"w":480,"h":40
 }
 {
-  "page":4, "id":20, "obj":"obj","click":0,"bg_color":"#3A3F44","radius":10,"border_side":0,
-  "x":5,"y":48,"w":470,"h":245
+  "page":4, "id":1, "obj":"img","src":"","auto_size":1,
+  "x":0,"y":42,"w":480,"h":270
 }
 {
-  "page":4, "id":21, "obj":"obj","click":0,"bg_color":"#3A3F44","radius":10,"border_side":0,
-  "x":5,"y":300,"w":470,"h":135
+  "page":4, "id":2, "obj":"btn","toggle":false,"text":"ОТКРЫТЬ","text_font":36,"bg_color":"#2196F3","text_color":"#FFFFFF","mode":"make","align":1,"radius":15,
+  "x":20,"y":331,"w":210,"h":100
 }
 {
-  "page":4, "id":1, "obj":"img","src":"","auto_size":1,"parentid":20,
-  "x":35,"y":10,"w":400,"h":225
-}
-{
-  "page":4, "id":2, "obj":"btn","toggle":false,"text":"ОТКРЫТЬ","text_font":36,"bg_color":"#2196F3","text_color":"#FFFFFF","mode":"make","align":1,"radius":15,"parentid":21,
-  "x":15,"y":18,"w":210,"h":100
-}
-{
-  "page":4, "id":3, "obj":"btn","toggle":false,"text":"СБРОС","text_font":36,"bg_color":"#D32F2F","text_color":"#FFFFFF","mode":"make","align":1,"radius":15,"parentid":21,
-  "x":245,"y":18,"w":210,"h":100
+  "page":4, "id":3, "obj":"btn","toggle":false,"text":"СБРОС","text_font":36,"bg_color":"#D32F2F","text_color":"#FFFFFF","mode":"make","align":1,"radius":15,
+  "x":250,"y":331,"w":210,"h":100
 }
 {
   "page":5, "id":3, "obj":"obj",
