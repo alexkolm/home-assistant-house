@@ -1,20 +1,47 @@
 - id: magicube_wled_brightness
   alias: Magic Cube — регулировка яркости WLED
+  # Куб шлёт в топик и сообщения без action (батарея, связь).
+  # Без default каждое такое сообщение давало три предупреждения шаблона в логе.
   triggers:
     - trigger: mqtt
       topic: zigbee2mqtt_poe/magicube
-      value_template: "{{ value_json.action }}"
+      value_template: "{{ value_json.action | default('') }}"
       payload: "rotate_right"
       id: brightness_up
 
     - trigger: mqtt
       topic: zigbee2mqtt_poe/magicube
-      value_template: "{{ value_json.action }}"
+      value_template: "{{ value_json.action | default('') }}"
       payload: "rotate_left"
       id: brightness_down
 
   actions:
     - choose:
+        # Поворот вправо при выключенной подсветке включает её с эффектом,
+        # как переворот куба и кнопка AWTRIX: пресет 2 (DarkWave). Иначе
+        # light.turn_on зажигал ровный синий из пресета 1 (13.12.2026).
+        - conditions:
+            - condition: trigger
+              id: brightness_up
+            - condition: not
+              conditions:
+                - condition: state
+                  entity_id: light.wled
+                  state: "on"
+          sequence:
+            - if:
+                - condition: state
+                  entity_id: switch.wled_plug
+                  state: "off"
+              then:
+                - action: switch.turn_on
+                  target:
+                    entity_id: switch.wled_plug
+            - wait_template: "{{ states('light.wled') not in ['unavailable', 'unknown'] }}"
+              timeout: "00:00:30"
+              continue_on_timeout: false
+            - action: rest_command.wled_preset_2
+
         - conditions:
             - condition: trigger
               id: brightness_up
@@ -41,12 +68,31 @@
   triggers:
     - trigger: mqtt
       topic: zigbee2mqtt_poe/magicube
-      value_template: "{{ value_json.action }}"
+      value_template: "{{ value_json.action | default('') }}"
       payload: "flip90"
+  # Как правая кнопка AWTRIX: включение — пресет 2 (DarkWave, бегущие синие).
+  # Простой light.toggle возвращал то, что лежало в WLED. После подачи питания
+  # там пресет 1 (LightOFF, ровный синий), и эффект пропадал (13.12.2026).
   actions:
-    - action: light.toggle
-      target:
-        entity_id: light.wled
+    - if:
+        - condition: state
+          entity_id: light.wled
+          state: "on"
+      then:
+        - action: rest_command.wled_preset_1
+      else:
+        - if:
+            - condition: state
+              entity_id: switch.wled_plug
+              state: "off"
+          then:
+            - action: switch.turn_on
+              target:
+                entity_id: switch.wled_plug
+        - wait_template: "{{ states('light.wled') not in ['unavailable', 'unknown'] }}"
+          timeout: "00:00:30"
+          continue_on_timeout: false
+        - action: rest_command.wled_preset_2
   mode: single
 - id: panel_weather_charts
   alias: Отображение графиков погоды
@@ -209,36 +255,30 @@
       entity_id: binary_sensor.awtrix_1ed68c_button_right
       to: "on"
   action:
-    - choose:
-        - conditions:
+    - if:
+        - condition: state
+          entity_id: light.wled
+          state: "on"
+      then:
+        # Пресет 1 (LightOFF) гасит ленту, розетку не трогаем.
+        - service: rest_command.wled_preset_1
+      else:
+        - if:
             - condition: state
               entity_id: switch.wled_plug
               state: "off"
-          sequence:
+          then:
             - service: switch.turn_on
               target:
                 entity_id: switch.wled_plug
-            - delay:
-                seconds: 3
-            - service: rest_command.wled_preset_2
-        - conditions:
-            - condition: state
-              entity_id: switch.wled_plug
-              state: "on"
-            - condition: state
-              entity_id: light.wled
-              state: "off"
-          sequence:
-            - service: rest_command.wled_preset_2
-        - conditions:
-            - condition: state
-              entity_id: switch.wled_plug
-              state: "on"
-            - condition: state
-              entity_id: light.wled
-              state: "on"
-          sequence:
-            - service: rest_command.wled_preset_1
+        # После подачи питания WLED поднимает Wi-Fi несколько секунд.
+        # Раньше тут была пауза 3 с, и запрос мог уйти в пустоту.
+        # Ждём, пока HA снова увидит контроллер. Если за 30 с не появился,
+        # дальше не идём: слать пресет некуда.
+        - wait_template: "{{ states('light.wled') not in ['unavailable', 'unknown'] }}"
+          timeout: "00:00:30"
+          continue_on_timeout: false
+        - service: rest_command.wled_preset_2
 
 # Штатные Temperature и Humidity выключаются ключами TEMP/HUM.
 # Прошивка применяет это только после перезагрузки часов.
@@ -447,6 +487,14 @@
     - service: input_boolean.turn_on
       target:
         entity_id: input_boolean.notify_away_home
+    # Сообщение только на команду из Telegram. С панели (кнопка «Уехали»
+    # на странице 1) и с дашборда не пишем: дома подтверждает колонка.
+    - service: notify.send_message
+      continue_on_error: true
+      target:
+        entity_id: !secret telegram_notify_entity
+      data:
+        message: "Скрипт 'Уехали надолго' запущен"
   mode: single
 
 - id: faraway
@@ -466,12 +514,6 @@
         media_content_type: text
         extra:
           volume_level: 0.7
-    - service: notify.send_message
-      continue_on_error: true
-      target:
-        entity_id: !secret telegram_notify_entity
-      data:
-        message: "Скрипт 'Уехали надолго' запущен"
     - service: switch.turn_off
       target:
         entity_id: switch.boiler_plug
@@ -506,44 +548,17 @@
 - id: heat_before_return
   alias: Команда /heat — прогреть дом к приезду
   description: >
-    Обратная команда к /away, за пару часов до возвращения.
-    Сначала снимается «Уехали надолго» и включаются водонагреватель
-    и суточный график. Комфорт ставится после паузы: при включении
-    графика расписание сна может успеть записать свой пресет, и без
-    паузы оно затрёт комфорт. heat включается явно, иначе один пресет
-    дом не греет.
+    Обратная команда к /away, за пару часов до возвращения. Сам сценарий
+    в script.house_return, его же вызывает кнопка «Приехали» на панели.
   trigger:
     - platform: event
       event_type: telegram_command
       event_data:
         command: /heat
   action:
-    - service: input_boolean.turn_off
-      target:
-        entity_id: input_boolean.notify_away_home
-    - service: switch.turn_on
-      target:
-        entity_id: switch.boiler_plug
-    - service: input_boolean.turn_on
-      target:
-        entity_id: input_boolean.climate_daily
-    - service: climate.set_hvac_mode
-      target:
-        entity_id: climate.livingroom_thermostat
+    - service: script.house_return
       data:
-        hvac_mode: heat
-    - delay: "00:00:02"
-    - service: climate.set_preset_mode
-      target:
-        entity_id: climate.livingroom_thermostat
-      data:
-        preset_mode: comfort
-    - service: notify.send_message
-      continue_on_error: true
-      target:
-        entity_id: !secret telegram_notify_entity
-      data:
-        message: "Скрипт 'Греем дом' запущен: комфорт, расписание, водонагреватель."
+        source: telegram
   mode: single
 
 - id: notify_offline_restore_after_48h
@@ -682,20 +697,9 @@
           {% else %}
             Закат: Н/Д
           {% endif %}
-    - variables:
-        preset: "{{ state_attr('climate.livingroom_thermostat', 'preset_mode') | default('none') }}"
-        ru_preset_map:
-          none: "нет"
-          comfort: "комфорт"
-          away: "уехали"
-          sleep: "сон"
-        ru_preset: "{{ ru_preset_map[preset] if preset in ru_preset_map else 'Нет' }}"
-        options: ["нет","комфорт","уехали","сон"]
-        val: "{{ options.index(ru_preset) if ru_preset in options else 0 }}"
-    - service: mqtt.publish
-      data:
-        topic: hasp/plate1/command/p3b8.val
-        payload: "{{ val }}"
+    # Режим термостата раньше синхронизировался здесь раз в минуту в
+    # dropdown p3b8. С 5 декабря 2026 p3b8 — плитка, её подпись ведёт
+    # шаблон в openhasp.yaml сразу при смене пресета.
 
 - id: panel_page
   alias: Отображение страницы на панели
@@ -823,14 +827,73 @@
                 media_content_type: text
                 extra:
                   volume_level: 0.7
+        # Ролик и фото для Telegram (с 5 декабря 2026). Калитку открывают через
+        # ~5 с после звонка, и к открытию посетитель обычно уже прошёл: кадр и
+        # ролик, снятые с момента открытия, часто пустые. Поэтому ролик берётся
+        # из уже открытого потока camera.domofon_video («Предзагрузка потока»)
+        # с запасом назад: ~10 с до открытия и ~4 с после, ~15 с, ~8 МБ.
+        # Новых подключений к домофону нет.
+        # Поток пишет только один ролик за раз. Если звонили, его ~9 с держит
+        # faces_capture_on_ring (automations/faces.yaml), camera.record отвечает
+        # отказом — повтор раз в 2 с, запас назад растёт на время ожидания.
+        # Фото — 4 кадра этого ролика склейкой 2×2 (domofon_collage.py).
+        # Ролика нет (поток не поднялся) — прежний путь: снимок и запись ffmpeg.
         - sequence:
-            - service: camera.snapshot
+            - variables:
+                opened_ts: "{{ now().timestamp() }}"
+            - service: shell_command.delete_domofon_video
+              continue_on_error: true
+            - service: shell_command.delete_domofon_file
               continue_on_error: true
               data:
-                entity_id: camera.domofon_audio
-                filename: /config/www/domofon.jpg
-            - service: shell_command.record_domofon_video
+                path: /config/www/domofon.jpg
+            - repeat:
+                sequence:
+                  - service: camera.record
+                    continue_on_error: true
+                    target:
+                      entity_id: camera.domofon_video
+                    data:
+                      filename: /config/www/domofon.mp4
+                      duration: 3
+                      lookback: "{{ 10 + (now().timestamp() - opened_ts) | int }}"
+                  - service: shell_command.domofon_file_ready
+                    continue_on_error: true
+                    response_variable: clip_stat
+                    data:
+                      path: /config/www/domofon.mp4
+                  - if:
+                      - condition: template
+                        value_template: "{{ clip_stat.stdout | default('') != 'yes' }}"
+                    then:
+                      - delay: "00:00:02"
+                until:
+                  - condition: template
+                    value_template: >
+                      {{ clip_stat.stdout | default('') == 'yes' or repeat.index >= 8 }}
+            - if:
+                - condition: template
+                  value_template: "{{ clip_stat.stdout | default('') == 'yes' }}"
+              then:
+                - service: shell_command.domofon_collage
+                  continue_on_error: true
+              else:
+                - service: shell_command.record_domofon_video
+                  continue_on_error: true
+            - service: shell_command.domofon_file_ready
               continue_on_error: true
+              response_variable: photo_stat
+              data:
+                path: /config/www/domofon.jpg
+            - if:
+                - condition: template
+                  value_template: "{{ photo_stat.stdout | default('') != 'yes' }}"
+              then:
+                - service: camera.snapshot
+                  continue_on_error: true
+                  data:
+                    entity_id: camera.domofon_audio
+                    filename: /config/www/domofon.jpg
         - sequence:
             - delay: "00:00:02"
             - service: rest_command.domofon_reject_call
@@ -1106,45 +1169,222 @@
       entity_id: sensor.domofon_call_state
       to: ringing
   condition: []
+  # Три независимые ветки (с 7 декабря 2026). Раньше шаги шли подряд, и
+  # 6 декабря в 14:45 и 7 декабря в 15:02 Telegram не ответил за ~5 с:
+  # сценарий оборвался на первом шаге, колонка и панель вызова не получили.
+  # continue_on_error такую ошибку не гасит (это ошибка библиотеки Telegram,
+  # не HomeAssistantError). parallel доводит каждую ветку до конца, а ошибку
+  # Telegram поднимает уже после всех — остаётся только в трассировке.
   action:
     - variables:
         prev_page: "{{ states('number.plate1_page_number') | int(1) }}"
-    - service: notify.send_message
-      target:
-        entity_id: !secret telegram_notify_entity
-      data:
-        message: "📞 Вызов на домофоне"
-    - service: media_player.play_media
-      target:
-        entity_id: !secret yandex_station_livingroom
-      data:
-        media_content_id: "Вызов на домофоне"
-        media_content_type: text
-        extra:
-          volume_level: 0.7
-    - service: number.set_value
-      target:
-        entity_id: number.plate1_page_number
-      data:
-        value: 4
-    - service: light.turn_on
-      target:
-        entity_id: light.plate1_backlight
-      data:
-        brightness_pct: 100
-        
-    - service: mqtt.publish
-      data:
-        topic: hasp/plate1/command/idle
-        payload: "off"
-        
-    - delay: "00:01:00"
-    - service: number.set_value
-      target:
-        entity_id: number.plate1_page_number
-      data:
-        value: "{{ prev_page }}"
-    - service: light.turn_off
-      target:
-        entity_id: light.plate1_backlight
+    - parallel:
+        - sequence:
+            - service: media_player.play_media
+              continue_on_error: true
+              target:
+                entity_id: !secret yandex_station_livingroom
+              data:
+                media_content_id: "Вызов на домофоне"
+                media_content_type: text
+                extra:
+                  volume_level: 0.7
+        - sequence:
+            - service: notify.send_message
+              target:
+                entity_id: !secret telegram_notify_entity
+              data:
+                message: "📞 Вызов на домофоне"
+        - sequence:
+            - service: number.set_value
+              continue_on_error: true
+              target:
+                entity_id: number.plate1_page_number
+              data:
+                value: 4
+            - service: light.turn_on
+              continue_on_error: true
+              target:
+                entity_id: light.plate1_backlight
+              data:
+                brightness_pct: 100
+            - service: mqtt.publish
+              continue_on_error: true
+              data:
+                topic: hasp/plate1/command/idle
+                payload: "off"
+            - delay: "00:01:00"
+            - service: number.set_value
+              continue_on_error: true
+              target:
+                entity_id: number.plate1_page_number
+              data:
+                value: "{{ prev_page }}"
+            - service: light.turn_off
+              continue_on_error: true
+              target:
+                entity_id: light.plate1_backlight
   mode: single
+
+# Пока телевизор на кухне включён и на экране YouTube, раз в секунду
+# один кадр 960×540. Снимок часто длиннее секунды, mode single тогда
+# молча пропускает следующий тик, и живой шаг получается около 2 с.
+# Реклама — с того кадра, где справа кольцо отсчёта или кнопка
+# «Пропустить». Левая «Реклама» серию не открывает: она задерживала
+# начало, когда имя рекламодателя не влезало в порог белого.
+# Сплошная заливка угла кольцом не считается. Пока надпись на кадре,
+# уже открытая серия не обрывается. В папку серии попадают до 15
+# кадров пребуфера за последние 30 с (p01.jpg…, с вердиктом детектора).
+# Серия пишется дальше, пока реклама на экране, до 90 секунд: так
+# остаются «Далее» и поздняя кнопка пропуска. Повторный start — не
+# раньше чем через две минуты. Первый кадр с кнопкой «Пропустить» —
+# OK на пульте ТВ (webostv.button ENTER) один раз за серию: фокус
+# YouTube стоит на «Пропустить», реклама прерывается.
+# Громкость ТВ: второе слово детектора duck — запомнить громкость в
+# input_number.yt_ad_volume_before и убавить вдвое (целые 0–100, вниз:
+# 10 → 5). Слово end (кнопка ушла, 3 кадра без плашки и надписи или 5
+# без плашки) — script.yt_ad_volume_restore. Пауза start на 2 минуты
+# приглушение не блокирует («cool duck»).
+# Голос на Яндекс Станции («Реклама началась», «Жму») убран 7 декабря
+# 2026 вместе с input_boolean.yt_ad_voice: события пишутся в журнал HA.
+# Индикатор громкости webOS (шкала у правого края, y до ~405) кольцо
+# не закрывает — проверено 6 декабря 2026; YouTube при нём сворачивает
+# плашку до «Ещё N» без «Отправить на…», детектор её видит.
+- id: yt_ad_announce
+  alias: Реклама на ТВ — кухня, детектор
+  trigger:
+    - platform: time_pattern
+      seconds: "/1"
+  condition:
+    - condition: state
+      entity_id: media_player.lg_webos_tv_55un68006la
+      state: "on"
+    - condition: template
+      value_template: >
+        {{ state_attr('media_player.lg_webos_tv_55un68006la', 'app_id')
+           == 'youtube.leanback.v4' }}
+  action:
+    # Сколько ТВ делал снимок — для журнала провалов /media/yt_skip/stalls.log.
+    - variables:
+        shot_t0: "{{ now().timestamp() }}"
+    - service: webostv.command
+      continue_on_error: true
+      target:
+        entity_id: media_player.lg_webos_tv_55un68006la
+      data:
+        command: tv/executeOneShot
+        payload:
+          method: DISPLAY
+          format: JPG
+          path: /tmp/yt_ad.jpg
+          width: 960
+          height: 540
+      response_variable: shot
+    - service: shell_command.yt_ad_watch
+      continue_on_error: true
+      response_variable: seen
+      data:
+        # Ссылка на кадр и через пробел shot=<секунды снимка>.
+        url: >
+          {% set row = shot['media_player.lg_webos_tv_55un68006la']
+             if shot is mapping and 'media_player.lg_webos_tv_55un68006la' in shot
+             else shot %}
+          {{ row.imageUri | default('') | trim if row is mapping else '' }}
+          shot={{ (now().timestamp() - shot_t0) | round(1) }}
+    - variables:
+        words: "{{ (seen.stdout | default('') if seen is mapping else '').split() }}"
+        word: "{{ words[0] if words | length > 0 else '' }}"
+        volume: "{{ words[1] if words | length > 1 else '' }}"
+        level: "{{ state_attr('media_player.lg_webos_tv_55un68006la', 'volume_level') }}"
+    - if:
+        - condition: template
+          value_template: "{{ volume == 'duck' and level is number and level > 0 }}"
+        - condition: state
+          entity_id: input_boolean.yt_ad_ducked
+          state: "off"
+      then:
+        - service: input_number.set_value
+          target:
+            entity_id: input_number.yt_ad_volume_before
+          data:
+            value: "{{ level }}"
+        - service: input_boolean.turn_on
+          target:
+            entity_id: input_boolean.yt_ad_ducked
+        - service: media_player.volume_set
+          continue_on_error: true
+          target:
+            entity_id: media_player.lg_webos_tv_55un68006la
+          data:
+            volume_level: "{{ ((level * 100) | round(0) | int // 2) / 100 }}"
+    - if:
+        - condition: template
+          value_template: "{{ volume == 'end' }}"
+      then:
+        - service: script.yt_ad_volume_restore
+          continue_on_error: true
+    - if:
+        - condition: template
+          value_template: >
+            {{ word in ['press', 'startpress'] }}
+      then:
+        - service: webostv.button
+          continue_on_error: true
+          data:
+            entity_id: media_player.lg_webos_tv_55un68006la
+            button: ENTER
+    # Журнал HA (карточка на вкладке «ТВ»): начало рекламы, нажатие
+    # «Пропустить», возврат громкости. Голос на Станции убран 7 декабря 2026.
+    - variables:
+        note: >
+          {% set parts = [] %}
+          {% if word in ['start', 'startpress'] %}{% set parts = parts + ['реклама'] %}{% endif %}
+          {% if volume == 'duck' %}{% set parts = parts + ['громкость вдвое'] %}{% endif %}
+          {% if word in ['press', 'startpress'] %}{% set parts = parts + ['нажал «Пропустить»'] %}{% endif %}
+          {% if volume == 'end' %}{% set parts = parts + ['реклама кончилась, громкость вернул'] %}{% endif %}
+          {{ parts | join(', ') }}
+    - if:
+        - condition: template
+          value_template: "{{ note | trim != '' }}"
+      then:
+        - service: logbook.log
+          data:
+            name: Реклама YouTube
+            message: "{{ note | trim }}"
+            entity_id: media_player.lg_webos_tv_55un68006la
+  mode: single
+  max_exceeded: silent
+
+# Смена приложения, выключение ТВ — забыть серию. Заодно вернуть
+# громкость, если она осталась убавленной на рекламу: ушли из YouTube
+# посреди рекламы, ТВ выключили приглушённым (LG включится с той же
+# громкостью), Home Assistant перезапустился до слова end. Возврат всегда
+# к дорекламному уровню, как и по end.
+- id: yt_ad_watch_reset
+  alias: Реклама на ТВ — сбросить признак
+  trigger:
+    - platform: state
+      entity_id: media_player.lg_webos_tv_55un68006la
+      attribute: app_id
+    - platform: state
+      entity_id: media_player.lg_webos_tv_55un68006la
+      to: "off"
+    - platform: state
+      entity_id: media_player.lg_webos_tv_55un68006la
+      to: "on"
+      id: tv_on
+    - platform: homeassistant
+      event: start
+      id: ha_start
+  action:
+    - service: shell_command.yt_ad_watch_clear
+    - if:
+        - condition: trigger
+          id: [tv_on, ha_start]
+      then:
+        # Громкость с ТВ приходит не сразу после включения.
+        - delay:
+            seconds: 10
+    - service: script.yt_ad_volume_restore
+      continue_on_error: true
+  mode: queued

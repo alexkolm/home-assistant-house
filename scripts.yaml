@@ -1,3 +1,46 @@
+# Вернуть громкость ТВ, убавленную вдвое на рекламу (yt_ad_announce).
+# Сам по концу рекламы (слово end детектора), при уходе из YouTube и с
+# кнопки на дашборде — всегда к дорекламному уровню, даже если во время
+# рекламы громкость задели пультом. ТВ выключен — признак остаётся,
+# громкость вернётся при включении (yt_ad_watch_reset).
+yt_ad_volume_restore:
+  alias: "Вернуть громкость ТВ"
+  icon: mdi:volume-high
+  mode: queued
+  fields:
+    force:
+      description: Вернуть, даже если громкость с ТВ ещё не пришла
+      default: false
+      selector:
+        boolean:
+  sequence:
+    - condition: state
+      entity_id: input_boolean.yt_ad_ducked
+      state: "on"
+    - condition: state
+      entity_id: media_player.lg_webos_tv_55un68006la
+      state: "on"
+    - variables:
+        before: "{{ states('input_number.yt_ad_volume_before') | float(-1) }}"
+        level: "{{ state_attr('media_player.lg_webos_tv_55un68006la', 'volume_level') }}"
+    # Громкость ещё не пришла с ТВ (сразу после включения) — признак не
+    # трогаем, вернёт следующий вызов (yt_ad_watch_reset через 10 с).
+    - condition: template
+      value_template: "{{ force | default(false) | bool or level is number }}"
+    - if:
+        - condition: template
+          value_template: "{{ before >= 0 }}"
+      then:
+        - service: media_player.volume_set
+          continue_on_error: true
+          target:
+            entity_id: media_player.lg_webos_tv_55un68006la
+          data:
+            volume_level: "{{ before }}"
+    - service: input_boolean.turn_off
+      target:
+        entity_id: input_boolean.yt_ad_ducked
+
 open_gate:
   alias: "Открыть дверь"
   sequence:
@@ -128,3 +171,68 @@ send_domofon_media:
             message: >
               Калитка открыта, но фото или видео пока не ушло в Telegram.
               Отправлю ещё раз, когда Telegram снова ответит.
+
+# Вернуться домой: обратное «Уехали надолго». Вызывают команда /heat
+# в Telegram (source: telegram) и кнопка «Приехали» на странице 1 панели
+# (source: panel). Сначала снимается «Уехали надолго» и включаются
+# водонагреватель и суточный график. Комфорт ставится после паузы: при
+# включении графика расписание сна может успеть записать свой пресет, и
+# без паузы оно затрёт комфорт. heat включается явно, иначе один пресет
+# дом не греет. С панели — голос колонки, из Telegram — сообщение.
+house_return:
+  alias: "Приехали — прогреть дом"
+  icon: mdi:home-import-outline
+  mode: single
+  fields:
+    source:
+      description: Откуда вызов, telegram или panel
+      default: telegram
+      selector:
+        select:
+          options:
+            - telegram
+            - panel
+  sequence:
+    - if:
+        - condition: template
+          value_template: "{{ source == 'panel' }}"
+      then:
+        - service: media_player.play_media
+          continue_on_error: true
+          target:
+            entity_id: !secret yandex_station_livingroom
+          data:
+            media_content_id: С возвращением. Включаю комфорт и водонагреватель.
+            media_content_type: text
+            extra:
+              volume_level: 0.7
+    - service: input_boolean.turn_off
+      target:
+        entity_id: input_boolean.notify_away_home
+    - service: switch.turn_on
+      target:
+        entity_id: switch.boiler_plug
+    - service: input_boolean.turn_on
+      target:
+        entity_id: input_boolean.climate_daily
+    - service: climate.set_hvac_mode
+      target:
+        entity_id: climate.livingroom_thermostat
+      data:
+        hvac_mode: heat
+    - delay: "00:00:02"
+    - service: climate.set_preset_mode
+      target:
+        entity_id: climate.livingroom_thermostat
+      data:
+        preset_mode: comfort
+    - if:
+        - condition: template
+          value_template: "{{ source != 'panel' }}"
+      then:
+        - service: notify.send_message
+          continue_on_error: true
+          target:
+            entity_id: !secret telegram_notify_entity
+          data:
+            message: "Скрипт 'Греем дом' запущен: комфорт, расписание, водонагреватель."

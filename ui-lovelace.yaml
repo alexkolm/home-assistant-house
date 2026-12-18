@@ -236,6 +236,10 @@ views:
               name: Горячая вода
             - entity: input_number.livingroom_overheat_delta
               name: Дельта защиты от перетопа
+            - entity: input_boolean.anti_icing
+              name: Антиобледенение (в отъезд, мороз от −5 °C, 13:30 час комфорта)
+            - entity: timer.anti_icing_run
+              name: Антиобледенение — идёт
 
         # Диагностика — здоровье связи и самого контроллера
         - type: entities
@@ -429,6 +433,18 @@ views:
             action: navigate
             navigation_path: /lovelace/cam-parking
 
+        # Камера кошки включена, только пока дома никого нет (switch.ipcam_plug).
+        - type: picture-entity
+          entity: camera.cat_sub
+          name: Кошка
+          camera_view: live
+          show_name: true
+          show_state: false
+          aspect_ratio: "16:9"
+          tap_action:
+            action: navigate
+            navigation_path: /lovelace/cam-cat
+
 # Скрытые страницы камер: открываются тапом по превью на вкладке «Камеры».
 - title: Домофон
   path: cam-domofon
@@ -494,6 +510,35 @@ views:
           show_name: true
           show_state: false
           aspect_ratio: "16:9"
+
+- title: Кошка
+  path: cam-cat
+  icon: mdi:cat
+  visible: false
+  type: sections
+  max_columns: 1
+  sections:
+    - type: grid
+      cards:
+        - type: button
+          name: ← Все камеры
+          icon: mdi:arrow-left
+          show_state: false
+          tap_action:
+            action: navigate
+            navigation_path: /lovelace/cameras
+        - type: picture-entity
+          entity: camera.cat
+          name: Кошка
+          camera_view: live
+          show_name: true
+          show_state: false
+          aspect_ratio: "16:9"
+        - type: entities
+          entities:
+            - entity: switch.ipcam_plug
+              name: Питание камеры
+              icon: mdi:webcam
 
 - title: Электричество
   id: counters
@@ -569,3 +614,51 @@ views:
       hours_to_show: 96
       entities:
         - sensor.daily_water
+
+# Реклама YouTube на телевизорах (проект ../yt-ad-skip). Последняя вкладка.
+- title: ТВ
+  id: tv
+  path: tv
+  icon: mdi:television
+  cards:
+    - type: entities
+      show_header_toggle: false
+      title: Кухня — LG
+      entities:
+        - entity: media_player.lg_webos_tv_55un68006la
+          name: Телевизор
+        - entity: automation.reklama_na_tv_skazat_chto_nachalas
+          name: Детектор рекламы (громкость, OK)
+          icon: mdi:advertisements-off
+        - entity: input_boolean.yt_ad_ducked
+          name: Громкость убавлена на рекламу
+        - entity: input_number.yt_ad_volume_before
+          name: Громкость до рекламы
+        - type: button
+          name: Вернуть громкость
+          icon: mdi:volume-high
+          action_name: Вернуть
+          tap_action:
+            action: perform-action
+            perform_action: script.yt_ad_volume_restore
+            data:
+              force: true
+
+    - type: logbook
+      title: Кухня — журнал рекламы
+      hours_to_show: 48
+      entities:
+        - media_player.lg_webos_tv_55un68006la
+
+    - type: entities
+      show_header_toggle: false
+      title: Спальня — Haier
+      entities:
+        - entity: media_player.haier_android_tv_ff_pro
+          name: Телевизор
+    - type: markdown
+      content: >
+        **Спальня: тихий сбор.** Демон `yt_ad_adb.py` по ADB снимает
+        экран, пока открыт YouTube, и только записывает рекламу — громкость
+        и OK не трогает. Кадры и журнал — `/media/yt_skip/tv/haier/`.
+        После перезапуска Home Assistant запускается вручную.

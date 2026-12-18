@@ -43,10 +43,22 @@ camera:
   - platform: ffmpeg
     name: parking_sub
     input: !secret parking_sub_rtsp_url
+  # Камера кошки — Tapo (tapocam, 192.168.0.172, резервация на роутере).
+  # RTSP с «аккаунтом камеры» из приложения Tapo: stream1 основной, stream2 субпоток.
+  # Питание — switch.ipcam_plug: камера работает, только пока дома никого нет.
+  - platform: ffmpeg
+    name: cat
+    input: !secret tapo_cat_rtsp_url
+  - platform: ffmpeg
+    name: cat_sub
+    input: !secret tapo_cat_sub_rtsp_url
 
 shell_command:
   record_domofon_video: !secret domofon_record_cmd
   delete_domofon_video: rm -f /config/www/domofon.mp4
+  # Фото открытия калитки — 4 кадра ролика domofon.mp4 склейкой 2×2 в domofon.jpg.
+  # Код возврата не 0 — склейки нет, gate_open делает обычный снимок.
+  domofon_collage: python3 /config/domofon_collage.py
   # Копия со штампом. Исходный mp4 удаляется только после успешного копирования,
   # чтобы следующая запись не смешалась с клипом, который ещё уходит в Telegram.
   save_domofon_clip: >-
@@ -71,6 +83,10 @@ shell_command:
   faces_extract: "python3 /config/faces_call.py extract {{ call_dir }}"
   faces_log: "python3 /config/faces_call.py log {{ call_dir }} {{ payload_b64 }}"
   faces_prune: python3 /config/faces_call.py prune
+  # Кадр YouTube с кухонного LG: слово детектора (start/press, duck/end).
+  # Ручная пометка (yt_ad_watch.py mark) убрана с дашборда 7 декабря 2026.
+  yt_ad_watch: python3 /config/yt_ad_watch.py "{{ url }}"
+  yt_ad_watch_clear: python3 /config/yt_ad_watch.py clear
 
 rest_command:
   domofon_open_door:
@@ -106,6 +122,12 @@ rest_command:
     payload: '{"ps":2}'
 
 input_boolean:
+  # Антиобледенение дымохода в отъезд: anti_icing_start / anti_icing_stop
+  # в heating.yaml. initial нет намеренно — состояние переживает рестарт.
+  anti_icing:
+    name: Антиобледенение
+    icon: mdi:snowflake-melt
+
   notify_door:
     name: Уведомления от входной двери
     icon: mdi:door
@@ -142,6 +164,12 @@ input_boolean:
     name: Присутствие в спальне
     icon: mdi:bed
 
+  # Громкость ТВ на кухне убавлена вдвое на рекламу и ещё не возвращена.
+  # Ставит yt_ad_announce, снимает script.yt_ad_volume_restore.
+  yt_ad_ducked:
+    name: ТВ приглушён на рекламу
+    icon: mdi:volume-low
+
 input_select:
   heating_temp_source:
     name: Источник температуры отопления
@@ -162,6 +190,15 @@ input_text:
     mode: text
 
 input_number:
+  # Громкость ТВ (0–1, как volume_level) перед приглушением на рекламу.
+  yt_ad_volume_before:
+    name: ТВ — громкость до рекламы
+    min: 0
+    max: 1
+    step: 0.01
+    mode: box
+    icon: mdi:volume-high
+
   boiler_starts_last_hour:
     name: Boiler starts last hour
     min: 0
@@ -222,7 +259,8 @@ input_number:
   # Пока до цели гостиной больше этого значения, livingroom_heat_cycle_cap
   # не ставит 12-минутный предел. initial здесь нет намеренно: с ним HA
   # ставит это значение на КАЖДОМ старте, без него — восстанавливает
-  # последнее, выставленное на карточке. Рабочее значение 0.6 °C (декабрь 2026).
+  # последнее, выставленное на карточке. Рабочее значение 0.5 °C с 7.12.2026
+  # (до этого 0.6; разбор утр 3–7 декабря — в AGENTS.md).
   livingroom_overheat_delta:
     name: Дельта защиты от перетопа
     min: 0.3
@@ -255,6 +293,12 @@ timer:
   livingroom_heat_cycle_cap:
     name: Предел топки гостиной у цели
     duration: "00:12:00"
+  # Час комфорта для антиобледенения. restore: рестарт HA посреди часа
+  # не оставит дом в комфорте — таймер продолжит отсчёт и закончится.
+  anti_icing_run:
+    name: Антиобледенение — час комфорта
+    duration: "01:00:00"
+    restore: true
 
 template:
 
@@ -323,6 +367,30 @@ template:
         unique_id: bedroom_presence_virtual
         device_class: occupancy
         state: "{{ is_state('input_boolean.bedroom_presence_state', 'on') }}"
+
+      # «В доме холодно» для house_cold_alert (heating.yaml). Включается,
+      # если ниже 12 °C в любом режиме или термостат в heat, до цели 2 °C и
+      # больше, а за 90 минут комната поднялась меньше чем на 0.3 °C.
+      # delay_on 45 мин: после подъёма цели (уехали 16 → комфорт 25) рост
+      # за прошлые 90 минут ещё нулевой, но живой котёл за 45 минут поднимает
+      # комнату больше чем на 0.3, и сенсор не включится. Повод — 17.12.2026:
+      # котёл 4.5 часа стоял в блокировке, дом остыл с 16 до 13.1 °C молча.
+      - name: House Cold
+        unique_id: house_cold
+        device_class: cold
+        delay_on: "00:45:00"
+        delay_off: "00:10:00"
+        state: >
+          {% set t = states('sensor.heating_control_temperature') | float(none) %}
+          {% set target = state_attr('climate.livingroom_thermostat', 'temperature') | float(none) %}
+          {% set rise = states('sensor.livingroom_temp_change_90m') | float(0) %}
+          {% if t is none %}false
+          {% elif t < 12 %}true
+          {% else %}{{ is_state('climate.livingroom_thermostat', 'heat')
+                       and target is not none
+                       and (target - t) >= 2
+                       and rise < 0.3 }}
+          {% endif %}
 
   - sensor:
 
@@ -653,6 +721,18 @@ sensor:
     sampling_size: 500
     max_age:
       hours: 24
+
+  # Насколько изменилась температура для котла за 90 минут (новое минус
+  # самое старое показание в окне). Нужна binary_sensor.house_cold:
+  # отличить «догревается» от «стоит или остывает».
+  - platform: statistics
+    name: Livingroom temp change 90m
+    unique_id: livingroom_temp_change_90m
+    entity_id: sensor.heating_control_temperature
+    state_characteristic: change
+    sampling_size: 200
+    max_age:
+      minutes: 90
 
 automation: !include_dir_merge_list automations/
 script: !include scripts.yaml

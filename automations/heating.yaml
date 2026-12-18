@@ -455,7 +455,7 @@
     спальня. Если температуру или порог прочитать нельзя, предел ставится
     сразу, без длинного вызова вслепую.
   variables:
-    overheat_delta: "{{ states('input_number.livingroom_overheat_delta') | float(0.6) }}"
+    overheat_delta: "{{ states('input_number.livingroom_overheat_delta') | float(0.5) }}"
   triggers:
     - trigger: state
       id: relay_on
@@ -653,13 +653,24 @@
           Если дома никого не осталось — включи /away вручную.
   mode: single
 
+# Кнопка openHASP на одно нажатие шлёт несколько событий в свой топик:
+# down, up, при удержании ещё long и hold. Без фильтра каждое из них
+# двигало уставку, и тап мог дать 0.2 °C вместо 0.1 (5 декабря 2026).
+# Шаг делается только по up — отпусканию пальца, как у кнопок света.
+# queued: быстрые тапы подряд не теряются, каждый читает уже новую цель.
 - id: hasp_thermostat_temp_adjust
   alias: "Регулировка температуры термостата с панели openHASP"
+  mode: queued
+  max: 10
   trigger:
     - platform: mqtt
       topic: hasp/plate1/state/p3b11
+      value_template: "{{ value_json.event }}"
+      payload: up
     - platform: mqtt
       topic: hasp/plate1/state/p3b12
+      value_template: "{{ value_json.event }}"
+      payload: up
   action:
     - variables:
         cur_temp: "{{ state_attr('climate.livingroom_thermostat', 'temperature') | float(0) }}"
@@ -687,7 +698,6 @@
     - service: input_boolean.turn_off
       target:
         entity_id: input_boolean.climate_daily
-    - delay: "00:00:0.4"
 
 - id: boiler_count_starts
   alias: Счётчик включений горелки
@@ -735,31 +745,55 @@
   mode: single
 
 - id: notify_boiler_error
-  alias: Уведомление об ошибке котла
+  alias: Котёл в аварии — тревога
   description: >
-    В Telegram только текст ошибки, который прислал контроллер.
-    unavailable и unknown — это обрыв MQTT или старт HA, не неисправность
-    котла. Такие переходы пишутся в boiler_link.jsonl и сюда не попадают.
-  trigger:
-    - platform: state
-      entity_id: sensor.boiler_oshibki
-  condition:
+    Ошибка котла держится 10 минут — значит, это блокировка, а не мигание:
+    котёл сам не перезапустится, нужен сброс питания или кнопка «Сброс».
+    Тревога повторяется каждые 30 минут, пока ошибка не уйдёт.
+    17.12.2026 котёл в 17:36 встал с OT Fault 133 и простоял до 22:01, дом
+    остыл с 16 до 13.1 °C. Прежняя автоматизация писала каждую смену текста
+    сразу: «ошибка», через 30 с «устранена», снова «ошибка» — и 4.5 часа
+    тишины. Короткие ошибки теперь одной строкой после того, как пройдут
+    (notify_boiler_error_cleared). unavailable и unknown — обрыв MQTT или
+    старт HA, это не авария котла.
+  triggers:
+    - trigger: template
+      value_template: >
+        {{ states('sensor.boiler_oshibki') not in ['нет', 'unavailable', 'unknown', 'none', ''] }}
+      for: "00:10:00"
+    - trigger: time_pattern
+      minutes: "/30"
+  conditions:
     - condition: template
       value_template: >
-        {{ trigger.to_state.state not in ['нет', 'unavailable', 'unknown', 'none', '']
-           and (trigger.from_state is none
-                or trigger.from_state.state != trigger.to_state.state) }}
-  action:
-    - service: notify.send_message
+        {% set s = states.sensor.boiler_oshibki %}
+        {% set last = this.attributes.last_triggered %}
+        {{ s is not none
+           and s.state not in ['нет', 'unavailable', 'unknown', 'none', '']
+           and (now() - s.last_changed).total_seconds() >= 590
+           and (last is none or (now() - last).total_seconds() >= 1500) }}
+  actions:
+    - action: notify.send_message
       target:
         entity_id: !secret telegram_notify_entity
       data:
         message: >
-          ⚠️ Ошибка котла: {{ trigger.to_state.state }}
+          🔥❌ Котёл в аварии уже
+          {{ ((now() - states.sensor.boiler_oshibki.last_changed).total_seconds() / 60) | round(0) | int }} мин:
+          {{ states('sensor.boiler_oshibki') }}.
+          Горелка не горит, дом не греется. Нужен сброс: выключить котёл
+          тумблером на 10–20 секунд и включить (или держать «Сброс» 5 с).
+          В доме {{ states('sensor.heating_control_temperature') }} °C,
+          вода в котле {{ states('sensor.boiler_temperatura_teplonositelia') | float(0) | round(0) | int }} °C.
   mode: single
 
 - id: notify_boiler_error_cleared
-  alias: Ошибка котла устранена
+  alias: Ошибка котла прошла
+  description: >
+    Пара к тревоге: после блокировки (10 минут и дольше) — «вышел из
+    аварии», после короткой ошибки — одна спокойная строка, что была и
+    прошла сама. Короткие бывают при холодном пуске (15.12.2026: OT Fault
+    133 на 5 с), это повод для сервиса, а не для срочного выезда.
   triggers:
     - trigger: state
       entity_id: sensor.boiler_oshibki
@@ -767,14 +801,190 @@
   conditions:
     - condition: template
       value_template: >
-        {{ trigger.from_state.state not in ['нет', 'unavailable', 'unknown', 'none', ''] }}
+        {{ trigger.from_state is not none
+           and trigger.from_state.state not in ['нет', 'unavailable', 'unknown', 'none', ''] }}
+  actions:
+    - variables:
+        lasted_s: >
+          {{ (as_timestamp(trigger.to_state.last_changed) - as_timestamp(trigger.from_state.last_changed)) | round(0) | int }}
+    - action: notify.send_message
+      target:
+        entity_id: !secret telegram_notify_entity
+      data:
+        message: >
+          {% if lasted_s >= 590 %}✅ Котёл вышел из аварии
+          ({{ trigger.from_state.state }}, длилась {{ (lasted_s / 60) | round(0) | int }} мин).
+          {% else %}ℹ️ Короткая ошибка котла {{ trigger.from_state.state }},
+          {{ lasted_s }} с — прошла сама.{% endif %}
+  mode: queued
+
+- id: boiler_not_heating_alert
+  alias: Котёл не греет при запросе тепла
+  description: >
+    Котёл 8 минут в heat, а вода ниже 35 °C, горелка не горит, горячая вода
+    не греется и кода ошибки нет. Живой котёл с холодной воды (12–30 °C)
+    доходит до 70 °C за 10–11 минут, к восьмой минуте вода заметно выше 35.
+    Ловит отказ без кода (газ, зависание). Если код есть, тревожит
+    notify_boiler_error. Не чаще раза в час. Без связи с контроллером
+    данные не свежие — молчит, это забота watchdog.
+  triggers:
+    - trigger: time_pattern
+      minutes: "/5"
+  conditions:
+    - condition: template
+      value_template: >
+        {% set b = states.climate.boiler_kotel %}
+        {% set flow = states('sensor.boiler_temperatura_teplonositelia') | float(none) %}
+        {% set last = this.attributes.last_triggered %}
+        {{ b is not none and b.state == 'heat'
+           and (now() - b.last_changed).total_seconds() >= 480
+           and flow is not none and flow < 35
+           and is_state('binary_sensor.boiler_gorelka', 'off')
+           and not is_state('binary_sensor.boiler_goriachaia_voda', 'on')
+           and is_state('sensor.boiler_oshibki', 'нет')
+           and is_state('binary_sensor.gas_ping', 'on')
+           and (last is none or (now() - last).total_seconds() >= 3300) }}
   actions:
     - action: notify.send_message
       target:
         entity_id: !secret telegram_notify_entity
       data:
         message: >
-          ✅ Ошибка котла устранена (была: {{ trigger.from_state.state }}).
+          ⚠️ Котёл не греет: тепло запрошено
+          {{ ((now() - states.climate.boiler_kotel.last_changed).total_seconds() / 60) | round(0) | int }} мин назад,
+          горелка не горит, вода {{ states('sensor.boiler_temperatura_teplonositelia') | float(0) | round(0) | int }} °C,
+          кода ошибки нет. В доме {{ states('sensor.heating_control_temperature') }} °C.
+          Проверь газ и котёл; может помочь сброс питания котла.
+  mode: single
+
+- id: house_cold_alert
+  alias: В доме холодно
+  description: >
+    Последний рубеж, не зависящий от того, что сообщает котёл:
+    binary_sensor.house_cold (ниже 12 °C или до цели 2 °C и больше без
+    роста за 90 минут, держится 45 минут). Сообщение при включении и
+    дальше раз в час, пока не потеплеет.
+  triggers:
+    - trigger: state
+      entity_id: binary_sensor.house_cold
+      to: "on"
+    - trigger: time_pattern
+      minutes: "7"
+  conditions:
+    - condition: state
+      entity_id: binary_sensor.house_cold
+      state: "on"
+    - condition: template
+      value_template: >
+        {% set last = this.attributes.last_triggered %}
+        {{ last is none or (now() - last).total_seconds() >= 3300 }}
+  actions:
+    - action: notify.send_message
+      target:
+        entity_id: !secret telegram_notify_entity
+      data:
+        message: >
+          🥶 В доме холодно: {{ states('sensor.heating_control_temperature') }} °C
+          при цели {{ state_attr('climate.livingroom_thermostat', 'temperature') }} °C,
+          за 1.5 часа {{ '%+.1f' | format(states('sensor.livingroom_temp_change_90m') | float(0)) }} °C.
+          Котёл: {{ states('climate.boiler_kotel') }},
+          вода {{ states('sensor.boiler_temperatura_teplonositelia') | float(0) | round(0) | int }} °C,
+          ошибка: {{ states('sensor.boiler_oshibki') }}.
+  mode: single
+
+- id: anti_icing_start
+  alias: Антиобледенение — час комфорта в отъезд
+  description: >
+    Переключатель input_boolean.anti_icing. Раз в сутки в 13:30, если
+    термостат в heat с пресетом away, а за последние сутки на дворе было
+    −5 °C и ниже, пресет на час меняется на comfort. Котёл сам работает
+    активно: ~11 минут подряд с холодной воды, дальше тактами по ~3 мин,
+    уличная часть коаксиальной трубы весь час тёплая. В логику топки не
+    вмешиваемся — только пресет термостата.
+    Почему: 15 и 17.12.2026 котёл в отъезд падал в ошибку на холодном пуске
+    (17.12 — блокировка на 4.5 часа). В отъезд 18–36 пусков в сутки
+    против 50–130 дома и паузы до 10 часов: 1.5 м голой трубы на улице
+    успевают промёрзнуть. Время 13:30: по дворовому датчику рядом с трубой
+    за 8–17.12 пик дня в 13:30–14:30 (+2.7…+3.7 °C к среднему за сутки,
+    солнце на стене), к закату (~16:10) прибавки уже нет. Возврат в away —
+    anti_icing_stop по timer.anti_icing_run.
+  triggers:
+    - trigger: time
+      at: "13:30:00"
+  conditions:
+    - condition: state
+      entity_id: input_boolean.anti_icing
+      state: "on"
+    - condition: state
+      entity_id: climate.livingroom_thermostat
+      state: heat
+    - condition: state
+      entity_id: climate.livingroom_thermostat
+      attribute: preset_mode
+      state: away
+    - condition: state
+      entity_id: timer.anti_icing_run
+      state: idle
+    - condition: template
+      value_template: >
+        {{ states('sensor.yard_temperature_min_24h') | float(0) <= -5 }}
+  actions:
+    - action: timer.start
+      target:
+        entity_id: timer.anti_icing_run
+    - action: climate.set_preset_mode
+      target:
+        entity_id: climate.livingroom_thermostat
+      data:
+        preset_mode: comfort
+    - action: logbook.log
+      data:
+        name: "Котёл"
+        entity_id: climate.livingroom_thermostat
+        message: >
+          Антиобледенение: час комфорта, минимум на дворе за сутки
+          {{ states('sensor.yard_temperature_min_24h') }} °C
+    - action: shell_command.boiler_link_append
+      data:
+        payload_b64: "{% import 'boiler_link.jinja' as bl %}{{ bl.boiler_link_record('anti_icing', none, 'away', 'comfort', 'climate.livingroom_thermostat') | base64_encode | replace('\\n', '') }}"
+  mode: single
+
+- id: anti_icing_stop
+  alias: Антиобледенение — вернуть «уехали»
+  description: >
+    Час антиобледенения кончился (таймер с restore — сработает и после
+    рестарта HA). Пресет возвращается в away, только если отъезд ещё в
+    силе (input_boolean.notify_away_home) и пресет всё ещё comfort. Если за
+    этот час пришёл /heat или режим поменяли руками — ничего не трогаем.
+  triggers:
+    - trigger: event
+      event_type: timer.finished
+      event_data:
+        entity_id: timer.anti_icing_run
+  conditions:
+    - condition: state
+      entity_id: input_boolean.notify_away_home
+      state: "on"
+    - condition: state
+      entity_id: climate.livingroom_thermostat
+      attribute: preset_mode
+      state: comfort
+  actions:
+    - action: climate.set_preset_mode
+      target:
+        entity_id: climate.livingroom_thermostat
+      data:
+        preset_mode: away
+    - action: logbook.log
+      data:
+        name: "Котёл"
+        entity_id: climate.livingroom_thermostat
+        message: >
+          Антиобледенение закончено, снова «уехали». В доме
+          {{ states('sensor.heating_control_temperature') }} °C
+    - action: shell_command.boiler_link_append
+      data:
+        payload_b64: "{% import 'boiler_link.jinja' as bl %}{{ bl.boiler_link_record('anti_icing', 3600, 'comfort', 'away', 'climate.livingroom_thermostat') | base64_encode | replace('\\n', '') }}"
   mode: single
 
 - id: report_indoor_temp

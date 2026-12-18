@@ -14,44 +14,144 @@
  "x":321,"y":450,"w":159,"h":40}
 
 {
-  "page":1, "id":90, "obj":"btn", "text":"Свет в гостиной", "text_font":22, "bg_color":"#2C3E50", "text_color":"#FFFFFF", "radius":0, "border_side":0,
+  "page":1, "id":90, "obj":"btn", "text":"Свет и техника", "text_font":22, "bg_color":"#2C3E50", "text_color":"#FFFFFF", "radius":0, "border_side":0,
   "x":0,"y":0,"w":480,"h":40
 }
 {
   "page":1, "id":1, "obj":"btn", "toggle":true, "text":"", "mode":"break", "radius":10,
-  "x":5,"y":50,"w":470,"h":115
+  "x":5,"y":45,"w":313,"h":70
 }
 {
-  "page":1, "id":11, "obj":"label", "text":"\uE769", "text_font":80, "align":1, "border_side":0, "click":0,
-  "x":25,"y":65,"w":90,"h":85
+  "page":1, "id":11, "obj":"label", "text":"\uE769", "text_font":40, "align":1, "border_side":0, "click":0,
+  "x":12,"y":55,"w":56,"h":50
 }
 {
-  "page":1, "id":12, "obj":"label", "text":"Главный свет", "text_font":40, "align":0, "border_side":0, "click":0,
-  "x":125,"y":82,"w":330,"h":50
+  "page":1, "id":12, "obj":"label", "text":"Главный свет", "text_font":32, "align":0, "border_side":0, "click":0,
+  "x":72,"y":60,"w":244,"h":40
 }
 {
   "page":1, "id":2, "obj":"btn", "toggle":true, "text":"", "mode":"break", "radius":10,
-  "x":5,"y":175,"w":470,"h":115
+  "x":5,"y":120,"w":313,"h":70
 }
 {
-  "page":1, "id":21, "obj":"label", "text":"\uE8DD", "text_font":80, "align":1, "border_side":0, "click":0,
-  "x":25,"y":190,"w":90,"h":85
+  "page":1, "id":21, "obj":"label", "text":"\uE8DD", "text_font":40, "align":1, "border_side":0, "click":0,
+  "x":12,"y":130,"w":56,"h":50
 }
 {
-  "page":1, "id":22, "obj":"label", "text":"Торшер", "text_font":40, "align":0, "border_side":0, "click":0,
-  "x":125,"y":207,"w":330,"h":50
+  "page":1, "id":22, "obj":"label", "text":"Торшер", "text_font":32, "align":0, "border_side":0, "click":0,
+  "x":72,"y":135,"w":244,"h":40
 }
 {
   "page":1, "id":3, "obj":"btn", "toggle":true, "text":"", "mode":"break", "radius":10,
-  "x":5,"y":300,"w":470,"h":115
+  "x":5,"y":195,"w":313,"h":70
 }
 {
-  "page":1, "id":31, "obj":"label", "text":"\uF1E1", "text_font":80, "align":1, "border_side":0, "click":0,
-  "x":25,"y":315,"w":90,"h":85
+  "page":1, "id":31, "obj":"label", "text":"\uF1E1", "text_font":40, "align":1, "border_side":0, "click":0,
+  "x":12,"y":205,"w":56,"h":50
 }
 {
-  "page":1, "id":32, "obj":"label", "text":"Подсветка кухни", "text_font":40, "align":0, "border_side":0, "click":0,
-  "x":125,"y":332,"w":330,"h":50
+  "page":1, "id":32, "obj":"label", "text":"Подсветка кухни", "text_font":32, "align":0, "border_side":0, "click":0,
+  "x":72,"y":210,"w":244,"h":40
+}
+{
+  "page":1, "id":4, "obj":"obj", "radius":10, "bg_grad_dir":0, "border_width":0, "bg_color":"#455A64", "pad_top":0, "pad_bottom":0, "pad_left":0, "pad_right":0,
+  "x":5,"y":272,"w":232,"h":84
+}
+{
+  "page":1, "id":41, "obj":"label", "text":"\uE9A0 Водонагреватель", "text_font":22, "align":0, "text_color":"#FFFFFF", "border_side":0, "click":0, "parentid":4,
+  "x":12,"y":10,"w":214,"h":28
+}
+{
+  "page":1, "id":42, "obj":"label", "text":"н/д", "text_font":22, "align":0, "text_color":"#FFFFFF", "border_side":0, "click":0, "parentid":4,
+  "x":12,"y":46,"w":208,"h":28
+}
+{
+  "page":1, "id":5, "obj":"obj", "radius":10, "bg_grad_dir":0, "border_width":0, "bg_color":"#455A64", "pad_top":0, "pad_bottom":0, "pad_left":0, "pad_right":0,
+  "x":243,"y":272,"w":232,"h":84
+}
+{
+  "page":1, "id":51, "obj":"label", "text":"\uE717 Холодильник", "text_font":22, "align":0, "text_color":"#FFFFFF", "border_side":0, "click":0, "parentid":5,
+  "x":12,"y":10,"w":180,"h":28
+}
+{
+  "page":1, "id":52, "obj":"label", "text":"н/д", "text_font":22, "align":0, "text_color":"#FFFFFF", "border_side":0, "click":0, "parentid":5,
+  "x":12,"y":46,"w":208,"h":28
+}
+{
+  "page":1, "id":53, "obj":"label", "text":"\uE33E", "text_font":22, "align":2, "text_color":"#FFFFFF", "border_side":0, "click":0, "parentid":5,
+  "x":192,"y":10,"w":28,"h":28
+}
+{
+  "page":1, "id":6, "obj":"obj", "radius":10, "bg_grad_dir":0, "border_width":0, "bg_color":"#455A64", "pad_top":0, "pad_bottom":0, "pad_left":0, "pad_right":0,
+  "x":5,"y":361,"w":232,"h":84
+}
+{
+  "page":1, "id":61, "obj":"label", "text":"\uE425 Связь с котлом", "text_font":22, "align":0, "text_color":"#FFFFFF", "border_side":0, "click":0, "parentid":6,
+  "x":12,"y":10,"w":180,"h":28
+}
+{
+  "page":1, "id":62, "obj":"label", "text":"н/д", "text_font":22, "align":0, "text_color":"#FFFFFF", "border_side":0, "click":0, "parentid":6,
+  "x":12,"y":46,"w":208,"h":28
+}
+{
+  "page":1, "id":63, "obj":"label", "text":"\uE33E", "text_font":22, "align":2, "text_color":"#FFFFFF", "border_side":0, "click":0, "parentid":6,
+  "x":192,"y":10,"w":28,"h":28
+}
+{
+  "page":1, "id":7, "obj":"obj", "radius":10, "bg_grad_dir":0, "border_width":0, "bg_color":"#455A64", "pad_top":0, "pad_bottom":0, "pad_left":0, "pad_right":0,
+  "x":243,"y":361,"w":232,"h":84
+}
+{
+  "page":1, "id":71, "obj":"label", "text":"\uE58C Вода в дом", "text_font":22, "align":0, "text_color":"#FFFFFF", "border_side":0, "click":0, "parentid":7,
+  "x":12,"y":10,"w":180,"h":28
+}
+{
+  "page":1, "id":72, "obj":"label", "text":"н/д", "text_font":22, "align":0, "text_color":"#FFFFFF", "border_side":0, "click":0, "parentid":7,
+  "x":12,"y":46,"w":208,"h":28
+}
+{
+  "page":1, "id":73, "obj":"label", "text":"\uE33E", "text_font":22, "align":2, "text_color":"#FFFFFF", "border_side":0, "click":0, "parentid":7,
+  "x":192,"y":10,"w":28,"h":28
+}
+{
+  "page":1, "id":8, "obj":"obj", "radius":10, "bg_grad_dir":0, "border_width":0, "bg_color":"#455A64", "pad_top":0, "pad_bottom":0, "pad_left":0, "pad_right":0,
+  "x":323,"y":45,"w":152,"h":107
+}
+{
+  "page":1, "id":81, "obj":"label", "text_color":"#FFFFFF", "border_side":0, "click":0, "text":"\uE10B \uE054", "text_font":32, "align":1, "parentid":8,
+  "x":0,"y":10,"w":152,"h":40
+}
+{
+  "page":1, "id":82, "obj":"label", "text_color":"#FFFFFF", "border_side":0, "click":0, "text":"Уехали", "text_font":22, "align":1, "parentid":8,
+  "x":0,"y":52,"w":152,"h":28
+}
+{
+  "page":1, "id":83, "obj":"label", "text_color":"#FFFFFF", "border_side":0, "click":0, "text":"\uE33E", "text_font":20, "align":2, "parentid":8,
+  "x":118,"y":8,"w":26,"h":24
+}
+{
+  "page":1, "id":84, "obj":"label", "text_color":"#FFFFFF", "border_side":0, "click":0, "text":"", "text_font":20, "align":1, "parentid":8,
+  "x":0,"y":80,"w":152,"h":24
+}
+{
+  "page":1, "id":9, "obj":"obj", "radius":10, "bg_grad_dir":0, "border_width":0, "bg_color":"#455A64", "pad_top":0, "pad_bottom":0, "pad_left":0, "pad_right":0,
+  "x":323,"y":158,"w":152,"h":107
+}
+{
+  "page":1, "id":91, "obj":"label", "text_color":"#FFFFFF", "border_side":0, "click":0, "text":"\uE2DC", "text_font":32, "align":1, "parentid":9,
+  "x":0,"y":10,"w":152,"h":40
+}
+{
+  "page":1, "id":92, "obj":"label", "text_color":"#FFFFFF", "border_side":0, "click":0, "text":"Приехали", "text_font":22, "align":1, "parentid":9,
+  "x":0,"y":52,"w":152,"h":28
+}
+{
+  "page":1, "id":93, "obj":"label", "text_color":"#FFFFFF", "border_side":0, "click":0, "text":"\uE33E", "text_font":20, "align":2, "parentid":9,
+  "x":118,"y":8,"w":26,"h":24
+}
+{
+  "page":1, "id":94, "obj":"label", "text_color":"#FFFFFF", "border_side":0, "click":0, "text":"", "text_font":20, "align":1, "parentid":9,
+  "x":0,"y":80,"w":152,"h":24
 }
 {
 "page":2, "id":90, "obj":"btn", "text":"Погода", "text_font":22, "bg_color":"#2C3E50", "text_color":"#FFFFFF", "radius":0, "border_side":0,
@@ -204,80 +304,73 @@
 "x":407,"y":70,"w":32,"h":40
 }
 {
-  "page":3, "id":90, "obj":"btn","text":"Газовый котел","text_font":22,"bg_color":"#2C3E50","text_color":"#FFFFFF","radius":0,"border_side":0,
+  "page":3, "id":90, "obj":"btn","text":"Газовый котёл","text_font":22,"bg_color":"#2C3E50","text_color":"#FFFFFF","radius":0,"border_side":0,
   "x":0,"y":0,"w":480,"h":40
 }
 {
-  "page":3, "id":20, "obj":"obj","click":0,"bg_color":"#3A3F44","radius":10,"border_side":0,
-  "x":5,"y":48,"w":470,"h":125
+  "page":3, "id":13, "obj":"btn","toggle":false,"text":"\uE238 Отопление","text_font":22,"align":1,"radius":10,"bg_grad_dir":0,"border_width":0,"bg_color":"#2196F3","text_color":"#FFFFFF",
+  "x":5,"y":45,"w":152,"h":46
 }
 {
-  "page":3, "id":21, "obj":"obj","click":0,"bg_color":"#3A3F44","radius":10,"border_side":0,
-  "x":5,"y":180,"w":470,"h":130
+  "page":3, "id":15, "obj":"btn","toggle":false,"text":"\uE2DA График","text_font":22,"align":1,"radius":10,"bg_grad_dir":0,"border_width":0,"bg_color":"#2196F3","text_color":"#FFFFFF",
+  "x":164,"y":45,"w":152,"h":46
 }
 {
-  "page":3, "id":22, "obj":"obj","click":0,"bg_color":"#3A3F44","radius":10,"border_side":0,
-  "x":5,"y":318,"w":470,"h":55
+  "page":3, "id":8, "obj":"btn","toggle":false,"text":"\uE599 Комфорт","text_font":22,"align":1,"radius":10,"bg_grad_dir":0,"border_width":0,"bg_color":"#455A64","text_color":"#FFFFFF",
+  "x":323,"y":45,"w":152,"h":46
 }
 {
-  "page":3, "id":23, "obj":"obj","click":0,"bg_color":"#3A3F44","radius":10,"border_side":0,
-  "x":5,"y":380,"w":470,"h":55
+  "page":3, "id":34, "obj":"obj","click":0,"bg_grad_dir":0,"border_width":0,"radius":10,"bg_color":"#454B52","pad_top":0,"pad_bottom":0,"pad_left":0,"pad_right":0,
+  "x":4,"y":100,"w":92,"h":76
 }
 {
-  "page":3, "id":2, "obj":"label","text":"Гостиная: [temp_livingroom]°C","text_font":20,"align":0,"border_side":0,"parentid":20,
-  "x":10,"y":8,"w":200,"h":25
+  "page":3, "id":35, "obj":"label","text":"улица","text_font":22,"align":1,"text_color":"#CFD3D7","border_side":0,"parentid":34,
+  "x":0,"y":6,"w":92,"h":26
 }
 {
-  "page":3, "id":3, "obj":"label","text":"Спальня: [temp_bedroom]°C","text_font":20,"align":0,"border_side":0,"parentid":20,
-  "x":10,"y":35,"w":200,"h":25
+  "page":3, "id":36, "obj":"label","text":"-14°","text_font":32,"align":1,"text_color":"#FFFFFF","border_side":0,"parentid":34,
+  "x":0,"y":34,"w":92,"h":38
 }
 {
-  "page":3, "id":5, "obj":"label","text":"Теплоноситель: [temp_water]°C","text_font":20,"align":0,"border_side":0,"parentid":20,
-  "x":10,"y":62,"w":200,"h":25
+  "page":3, "id":1, "obj":"obj","click":0,"bg_grad_dir":0,"border_width":0,"radius":10,"bg_color":"#4A4F55","pad_top":0,"pad_bottom":0,"pad_left":0,"pad_right":0,
+  "x":384,"y":100,"w":92,"h":76
 }
 {
-  "page":3, "id":6, "obj":"label","text":"Тактов/час: [tacts]","text_font":20,"align":0,"border_side":0,"parentid":20,
-  "x":10,"y":89,"w":200,"h":25
+  "page":3, "id":37, "obj":"label","text":"вода","text_font":22,"align":1,"text_color":"#B0B5BA","border_side":0,"parentid":1,
+  "x":0,"y":6,"w":92,"h":26
 }
 {
-  "page":3, "id":1, "obj":"btn","toggle":true,"text":"\uE238","text_font":60,"mode":"break","align":1,"radius":10,"parentid":20,
-  "x":350,"y":18,"w":105,"h":90
+  "page":3, "id":38, "obj":"label","text":"\uE238 60°","text_font":32,"align":1,"text_color":"#B0B5BA","border_side":0,"parentid":1,
+  "x":0,"y":34,"w":92,"h":38
 }
 {
-  "page":3, "id":11, "obj":"btn","toggle":false,"text":"-","text_font":70,"mode":"break","align":1,"radius":15,"bg_color":"#2196F3","text_color":"#FFFFFF","parentid":21,
-  "x":15,"y":20,"w":105,"h":90
+  "page":3, "id":31, "obj":"arc","min":160,"max":280,"val":250,"adjustable":true,
+  "bg_opa":0,"border_width":0,"line_width":24,"line_color":"#454B52","line_width10":24,"line_color10":"#FFA500","bg_color20":"#FFFFFF",
+  "x":84,"y":112,"w":312,"h":312
 }
 {
-  "page":3, "id":4, "obj":"label","text":"22.0","text_font":88,"align":1,"border_side":0,"parentid":21,
-  "x":125,"y":15,"w":220,"h":85
+  "page":3, "id":32, "obj":"label","text":"сейчас","text_font":20,"align":1,"text_color":"#9AA0A6","border_side":0,
+  "x":140,"y":174,"w":200,"h":26
 }
 {
-  "page":3, "id":12, "obj":"btn","toggle":false,"text":"+","text_font":70,"mode":"break","align":1,"radius":15,"bg_color":"#FF9800","text_color":"#FFFFFF","parentid":21,
-  "x":350,"y":20,"w":105,"h":90
+  "page":3, "id":33, "obj":"label","text":"24.6","text_font":88,"align":1,"text_color":"#FFFFFF","border_side":0,
+  "x":120,"y":200,"w":240,"h":92
 }
 {
-  "page":3, "id":13, "obj":"switch","parentid":22,
-  "x":7,"y":7,"w":80,"h":40
+  "page":3, "id":4, "obj":"label","text":"цель 25.0","text_font":40,"align":1,"text_color":"#FFB74D","border_side":0,
+  "x":110,"y":294,"w":260,"h":48
 }
 {
-  "page":3, "id":9, "obj":"label","text":"Отопление \uE238","text_font":24,"align":0,"border_side":0,"parentid":22,
-  "x":100,"y":12,"w":130,"h":40
+  "page":3, "id":30, "obj":"label","text":"гостиная","text_font":20,"align":1,"text_color":"#9AA0A6","border_side":0,
+  "x":130,"y":344,"w":220,"h":26
 }
 {
-  "page":3, "id":15, "obj":"switch","parentid":22,
-  "x":260,"y":7,"w":80,"h":40
+  "page":3, "id":11, "obj":"btn","toggle":false,"text":"-","text_font":60,"align":1,"radius":10,"bg_grad_dir":0,"border_width":0,"bg_color":"#2196F3","text_color":"#FFFFFF",
+  "x":4,"y":358,"w":92,"h":76
 }
 {
-  "page":3, "id":14, "obj":"label","text":"График \uE2DA","text_font":24,"align":0,"border_side":0,"parentid":22,
-  "x":355,"y":12,"w":110,"h":40
-}
-{
-  "page":3, "id":16, "obj":"label","text":"Режим","text_font":24,"align":0,"border_side":0,"parentid":23,
-  "x":10,"y":10,"w":100,"h":40
-}
-{
-  "page":3, "id":8, "obj":"dropdown","text_font":22,"options":"нет\nкомфорт\nуехали\nсон","radius":8,"parentid":23,
-  "x":95,"y":8,"w":100,"h":45
+  "page":3, "id":12, "obj":"btn","toggle":false,"text":"+","text_font":60,"align":1,"radius":10,"bg_grad_dir":0,"border_width":0,"bg_color":"#FF9800","text_color":"#FFFFFF",
+  "x":384,"y":358,"w":92,"h":76
 }
 
 {

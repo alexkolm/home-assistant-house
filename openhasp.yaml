@@ -5,7 +5,7 @@
           "text": '{{ now().strftime("%H:%M") }}'
           
       # ============================================================
-      # СТРАНИЦА 1 — СВЕТ
+      # СТРАНИЦА 1 — СВЕТ И ТЕХНИКА
       # ============================================================
 
       # Главный свет в гостиной
@@ -34,6 +34,111 @@
           "up":
             - service: homeassistant.toggle
               entity_id: "switch.kitchen_led_relay"
+
+      # Техника: плитки 2x2 под светом. Холодильник, связь с котлом и кран
+      # переключаются только долгим нажатием (событие long), касание и свайп
+      # их не трогают. Водонагреватель — касанием, как свет. Telegram не шлём.
+      # Водонагреватель
+      - obj: "p1b4"
+        properties:
+          "bg_color": '{{ "#FF9800" if is_state("switch.boiler_plug", "on") else ("#455A64" if is_state("switch.boiler_plug", "off") else "#37474F") }}'
+        event:
+          "up":
+            - service: homeassistant.toggle
+              entity_id: "switch.boiler_plug"
+
+      - obj: "p1b42"
+        properties:
+          "text": >-
+            {%- set s = states('switch.boiler_plug') -%}
+            {%- set w = states('sensor.boiler_plug_power') -%}
+            {%- if s == 'on' -%}вкл{{ (', ' ~ (w | float | round(0) | int) ~ ' Вт') if is_number(w) else '' }}
+            {%- elif s == 'off' -%}выкл
+            {%- else -%}н/д{%- endif -%}
+
+      # Холодильник
+      - obj: "p1b5"
+        properties:
+          "bg_color": '{{ "#FF9800" if is_state("switch.freezer_plug", "on") else ("#455A64" if is_state("switch.freezer_plug", "off") else "#37474F") }}'
+        event:
+          "long":
+            - service: homeassistant.toggle
+              entity_id: "switch.freezer_plug"
+
+      - obj: "p1b52"
+        properties:
+          "text": >-
+            {%- set s = states('switch.freezer_plug') -%}
+            {%- set w = states('sensor.freezer_plug_power') -%}
+            {%- if s == 'on' -%}вкл{{ (', ' ~ (w | float | round(0) | int) ~ ' Вт') if is_number(w) else '' }}
+            {%- elif s == 'off' -%}выкл
+            {%- else -%}н/д{%- endif -%}
+
+      # Питание USB-адаптера связи с котлом
+      - obj: "p1b6"
+        properties:
+          "bg_color": '{{ "#FF9800" if is_state("switch.gas_usb", "on") else ("#455A64" if is_state("switch.gas_usb", "off") else "#37474F") }}'
+        event:
+          "long":
+            - service: homeassistant.toggle
+              entity_id: "switch.gas_usb"
+
+      - obj: "p1b62"
+        properties:
+          "text": '{{ {"on": "вкл", "off": "выкл"}.get(states("switch.gas_usb"), "н/д") }}'
+
+      # Кран воды в дом: логика обратная, on — вода перекрыта
+      - obj: "p1b7"
+        properties:
+          "bg_color": '{{ {"off": "#2E7D32", "on": "#C62828"}.get(states("switch.water_isolation_valve"), "#37474F") }}'
+        event:
+          "long":
+            - service: homeassistant.toggle
+              entity_id: "switch.water_isolation_valve"
+
+      - obj: "p1b72"
+        properties:
+          "text": '{{ {"off": "открыта", "on": "перекрыта"}.get(states("switch.water_isolation_valve"), "н/д") }}'
+
+      # Отъезд и возвращение: плитки справа от света, только долгим нажатием.
+      # «Уехали» = /away (включает «Уехали надолго», дальше автоматизация
+      # faraway), «Приехали» = /heat (script.house_return). Telegram не шлём,
+      # подтверждает колонка. «Приехали» срабатывает только в отъезде:
+      # дома /heat сбросил бы сон и график.
+      - obj: "p1b8"
+        properties:
+          "bg_color": '{{ "#5C6BC0" if is_state("input_boolean.notify_away_home", "on") else "#455A64" }}'
+        event:
+          "long":
+            - service: input_boolean.turn_on
+              target:
+                entity_id: input_boolean.notify_away_home
+
+      - obj: "p1b84"
+        properties:
+          "text": >-
+            {%- if is_state('input_boolean.notify_away_home', 'on') -%}
+            с {{ as_local(states.input_boolean.notify_away_home.last_changed).strftime('%d.%m %H:%M') }}
+            {%- endif -%}
+
+      - obj: "p1b9"
+        properties:
+          "bg_color": '{{ "#2E7D32" if is_state("input_boolean.notify_away_home", "off") else "#455A64" }}'
+        event:
+          "long":
+            - condition: state
+              entity_id: input_boolean.notify_away_home
+              state: "on"
+            - service: script.turn_on
+              target:
+                entity_id: script.house_return
+              data:
+                variables:
+                  source: panel
+
+      - obj: "p1b94"
+        properties:
+          "text": '{{ "дома" if is_state("input_boolean.notify_away_home", "off") else "" }}'
 
       - obj: "p2b8"  # humidity
         properties:
@@ -143,117 +248,161 @@
           "text": >
             {{ '\uEF30' }} {{ '\uE045' }} {{ states('sensor.next_sunset') }}
 
-      # ---------- ЭКРАН КОТЛА ----------             
-      - obj: "p3b1"  # состояние горелки
+      # ---------- ЭКРАН КОТЛА (вариант «термостат», 5 декабря 2026) ----------
+      # Сверху три плитки (подальше от навигации внизу, чтобы не нажать при
+      # перелистывании), под ними по углам плашки «улица» и «вода». По центру
+      # дуга уставки, текущая температура, цель и под ней источник температуры
+      # (там же красным — нет связи или ошибка котла), внизу по бокам «−»/«+»
+      # (их ведёт hasp_thermostat_temp_adjust в heating.yaml). Плитки — обычные кнопки без toggle:
+      # цвет и подпись задаёт HA, по нажатию HA сам решает, что переключить.
+      # В Telegram действия с панели не пишутся (убрано 5 декабря 2026):
+      # панелью управляет человек у экрана, сообщения были для отладки.
+
+      - obj: "p3b30"  # под целью: откуда берётся температура; сбои — красным
         properties:
-          "val": '{{ 1 if is_state("binary_sensor.boiler_gorelka", "on") else 0 }}'
-          "text": '{{ "\uE238" if is_state("binary_sensor.boiler_gorelka", "on") else "\uE156" | e }}'
-          "bg_color": '{{ "#FFA500" if is_state("binary_sensor.boiler_gorelka", "on") else "#808080" }}'
-          "text_color": "white"
-      - obj: "p3b2"  # temperature гостиной
+          "text": >-
+            {%- set err = states('sensor.boiler_oshibki') -%}
+            {%- set src = states('input_select.heating_temp_source') -%}
+            {%- if is_state('binary_sensor.gas_ping', 'off') -%}
+            нет связи с котлом
+            {%- elif err not in ['нет', 'unknown', 'unavailable', ''] -%}
+            ошибка котла: {{ err }}
+            {%- else -%}
+            {{ {'livingroom': 'гостиная', 'bedroom': 'спальня (резерв)'}.get(src, 'нет датчика') }}
+            {%- endif -%}
+          "text_color": >-
+            {%- set err = states('sensor.boiler_oshibki') -%}
+            {%- set src = states('input_select.heating_temp_source') -%}
+            {%- if is_state('binary_sensor.gas_ping', 'off')
+                  or err not in ['нет', 'unknown', 'unavailable', '']
+                  or src not in ['livingroom', 'bedroom'] -%}
+            #FF6B6B
+            {%- elif src == 'bedroom' -%}
+            #FFB74D
+            {%- else -%}
+            #9AA0A6
+            {%- endif -%}
+
+      # Плашки под плитками: рамка-obj и две подписи внутри. Первая строка —
+      # «улица» / «вода» (шрифт 22, текст в pages.jsonl), вторая — показание
+      # шрифтом 32 по центру рамки.
+      - obj: "p3b36"  # левая плашка: температура на улице
         properties:
-          "text": >
-            {% set temp = states("sensor.heating_control_temperature") %}
-            {% set source = states("input_select.heating_temp_source") %}
-            {% if is_number(temp) and source == "bedroom" %}
-            Гостиная: {{ temp | float | round(1) }}°C (спальня)
-            {% elif is_number(temp) %}
-            Гостиная: {{ temp | float | round(1) }}°C
-            {% else %}
-            Гостиная: нет датчика
-            {% endif %}
-      - obj: "p3b3"  # temperature спальни
+          "text": >-
+            {%- set t = states('sensor.yard_sensor_temperature') -%}
+            {{ (t | float | round(0) | int ~ '°') if is_number(t) else 'н/д' }}
+
+      - obj: "p3b1"  # правая плашка, рамка: оранжевая — горелка горит
         properties:
-          "text": >
-            {% set temp = states("sensor.bedroom_sensor_temperature") %}
-            {% if temp != "unavailable" and temp != "unknown" %}
-            Спальня: {{ temp | float | round(1) }}°C
-            {% else %}
-            Спальня: Н/Д
-            {% endif %}
-      - obj: "p3b4"  # Целевая температура
+          "bg_color": '{{ "#FFA500" if is_state("binary_sensor.boiler_gorelka", "on") else "#4A4F55" }}'
+
+      - obj: "p3b37"  # правая плашка, подпись «вода»
         properties:
-          "text": >
-            {% set temp = state_attr('climate.livingroom_thermostat', 'temperature') %}
-            {% if temp != "unavailable" and temp != "unknown" %}
-            {{ temp | float | round(1) }}
-            {% else %}
-            Н/Д
-            {% endif %}
-          "text_color": >
-            {% if is_state('climate.livingroom_thermostat', 'heat') %}
-            #FF3B30
-            {% else %}
-            #66CCFF
-            {% endif %}
-      - obj: "p3b5"  # temperature теплоносителя
+          "text_color": '{{ "#FFFFFF" if is_state("binary_sensor.boiler_gorelka", "on") else "#B0B5BA" }}'
+
+      - obj: "p3b38"  # правая плашка: огонёк и температура теплоносителя
         properties:
-          "text": >
-            {% set temp = states("sensor.boiler_temperatura_teplonositelia") %}
-            {% if temp != "unavailable" and temp != "unknown" %}
-            Теплоноситель: {{ temp | float | round(1) }}°C
-            {% else %}
-            Теплоноситель: Н/Д
-            {% endif %}
-      - obj: "p3b6"  # счетчик тактов горелки за предыдущий час
+          "text": >-
+            {%- set t = states('sensor.boiler_temperatura_teplonositelia') -%}
+            {{ '\uE238' }} {{ (t | float | round(0) | int ~ '°') if is_number(t) else 'н/д' }}
+          "text_color": '{{ "#FFFFFF" if is_state("binary_sensor.boiler_gorelka", "on") else "#B0B5BA" }}'
+
+      - obj: "p3b31"  # дуга уставки: val = цель × 10, диапазон 16.0–28.0
         properties:
-          "text": >
-            {% set count = states('input_number.boiler_starts_previous_hour') %}
-            {% if count != "unavailable" and count != "unknown" %}
-            Тактов (пред.час): {{ count | int }}
-            {% else %}
-            Тактов (пред.час): Н/Д
-            {% endif %}
-      - obj: "p3b8"  # dropdown на панели openHASP
+          "val": >-
+            {%- set t = state_attr('climate.livingroom_thermostat', 'temperature') -%}
+            {{ ((t | float(25)) * 10) | round(0) | int }}
+          "line_color10": >-
+            {%- if not is_state('climate.livingroom_thermostat', 'heat') -%}
+            #546E7A
+            {%- elif is_state_attr('climate.livingroom_thermostat', 'hvac_action', 'heating') -%}
+            #FFA500
+            {%- else -%}
+            #9AA0A6
+            {%- endif -%}
         event:
+          # Пока палец ведёт дугу — только подпись цели на панели, без HA-действий.
           "changed":
+            - service: mqtt.publish
+              data:
+                topic: hasp/plate1/command/p3b4.text
+                payload: "цель {{ '%.1f' | format(val | int / 10) }}"
+          # Отпустили — одна запись в термостат. Ручная цель снимает график сна,
+          # как и «+»/«−».
+          "up":
+            - service: climate.set_temperature
+              target:
+                entity_id: climate.livingroom_thermostat
+              data:
+                temperature: "{{ (val | int / 10) | round(1) }}"
+            - condition: state
+              entity_id: input_boolean.climate_daily
+              state: "on"
+            - service: input_boolean.turn_off
+              target:
+                entity_id: input_boolean.climate_daily
+
+      - obj: "p3b33"  # текущая температура для котла (с учётом резервной спальни)
+        properties:
+          "text": >-
+            {%- set t = states('sensor.heating_control_temperature') -%}
+            {{ (t | float | round(1)) if is_number(t) else 'н/д' }}
+
+      - obj: "p3b4"  # цель; цвет — греет / ждёт / отопление выключено
+        properties:
+          "text": >-
+            {%- set t = state_attr('climate.livingroom_thermostat', 'temperature') -%}
+            {{ ('цель ' ~ '%.1f' | format(t | float)) if t is number else 'цель н/д' }}
+          "text_color": >-
+            {%- if not is_state('climate.livingroom_thermostat', 'heat') -%}
+            #78909C
+            {%- elif is_state_attr('climate.livingroom_thermostat', 'hvac_action', 'heating') -%}
+            #FFB74D
+            {%- else -%}
+            #CFD3D7
+            {%- endif -%}
+
+      - obj: "p3b13"  # плитка «Отопление»: heat / off
+        properties:
+          "bg_color": '{{ "#2196F3" if is_state("climate.livingroom_thermostat", "heat") else "#454B52" }}'
+        event:
+          "up":
             - variables:
-                preset_map:
-                  "нет": "none"
-                  "комфорт": "comfort"
-                  "уехали": "away"
-                  "сон": "sleep"
-                preset: "{{ preset_map.get(text, 'none') }}"
+                turn_on: "{{ not is_state('climate.livingroom_thermostat', 'heat') }}"
+            - service: climate.set_hvac_mode
+              target:
+                entity_id: climate.livingroom_thermostat
+              data:
+                hvac_mode: "{{ 'heat' if turn_on else 'off' }}"
+
+      - obj: "p3b15"  # плитка «График»: input_boolean.climate_daily
+        properties:
+          "bg_color": '{{ "#2196F3" if is_state("input_boolean.climate_daily", "on") else "#454B52" }}'
+        event:
+          "up":
+            - service: input_boolean.toggle
+              target:
+                entity_id: input_boolean.climate_daily
+
+      - obj: "p3b8"  # плитка режима: касание переключает комфорт ↔ сон
+        # В отъезде (notify_away_home) касание ничего не делает: вернуть дом
+        # целиком — кнопкой «Приехали» на странице 1. Из «нет» — комфорт.
+        properties:
+          "text": >-
+            {%- set p = 'away' if is_state('input_boolean.notify_away_home', 'on') else state_attr('climate.livingroom_thermostat', 'preset_mode') -%}
+            {{ {'comfort': '\uE599 Комфорт', 'sleep': '\uE594 Сон', 'away': 'Уехали'}.get(p, 'Без режима') }}
+        event:
+          "up":
+            - condition: state
+              entity_id: input_boolean.notify_away_home
+              state: "off"
+            - variables:
+                preset: "{{ 'sleep' if is_state_attr('climate.livingroom_thermostat', 'preset_mode', 'comfort') else 'comfort' }}"
             - service: climate.set_preset_mode
               target:
                 entity_id: climate.livingroom_thermostat
               data:
                 preset_mode: "{{ preset }}"
-            - service: notify.send_message
-              target:
-                entity_id: !secret telegram_notify_entity
-              data:
-                message: |
-                  ✅ Режим термостата: {{ text }} ({{ preset }})
-                  🕒 {{ now().strftime('%H:%M %d.%m.%Y') }}
-                  📱 С панели openHASP
-      - obj: "p3b13" # переключатель отопления
-        properties:
-          "val": '{{ 1 if states("climate.livingroom_thermostat") == "heat" else 0 }}'
-        event:
-          "up":
-            - service: climate.set_hvac_mode
-              target:
-                entity_id: climate.livingroom_thermostat
-              data:
-                hvac_mode: "{{ 'heat' if val | int == 1 else 'off' }}"
-            - service: notify.send_message
-              target:
-                entity_id: !secret telegram_notify_entity
-              data:
-                message: |
-                  🔥 Отопление {{ 'включено' if val | int == 1 else 'выключено' }}
-                  🕒 {{ now().strftime('%H:%M %d.%m.%Y') }}
-                  📱 С панели openHASP
-                  
-      - obj: "p3b15" # переключатель отопления по графику
-        properties:
-          "val": '{{ 1 if is_state("input_boolean.climate_daily", "on") else 0 }}'
-        event:
-          "up":
-            - service: input_boolean.turn_{{ 'on' if val | int == 1 else 'off' }}
-              target:
-                entity_id: input_boolean.climate_daily
 
       - obj: "p4b2"  # домофон — открыть дверь
         properties:

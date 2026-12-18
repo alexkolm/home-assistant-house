@@ -8,14 +8,17 @@
   /media/faces/calls/ГГГГ-ММ-ДД/ЧЧММСС/frames/     кадры f_001.jpg ... (2 к/с)
   /media/faces/calls/ГГГГ-ММ-ДД/ЧЧММСС/probe.json  частый пинг телефонов после вызова
   /media/faces/calls/ГГГГ-ММ-ДД/ЧЧММСС/clip.json   длительность ролика и число кадров
+  /media/faces/opens/ГГГГ-ММ-ДД/ЧЧММСС/...         то же для открытия калитки без звонка
+                                                   (с 11.12.2026: хозяева чаще открывают сами)
   /media/faces/calls.jsonl                         журнал: одна JSON-строка на событие
 
 Подкоманды (их вызывает shell_command из HA, автоматизации в automations/faces.yaml):
-  probe   <call_dir>              создать папку вызова и в фоне 90 с пинговать телефоны
-  extract <call_dir>              дождаться clip.mp4 и нарезать кадры ffmpeg-ом
-  log     <call_dir|-> <b64json>  дописать строку в журнал, подмешав probe.json и clip.json;
+  probe   <dir>                   создать папку и в фоне 90 с пинговать телефоны
+  extract <dir>                   дождаться clip.mp4 и нарезать кадры ffmpeg-ом
+  log     <dir|-> <b64json>       дописать строку в журнал, подмешав probe.json и clip.json;
                                   строке вызова — gate_open_s по строкам gate_open в журнале
   prune                           удалить ролики старше CLIP_DAYS (кадры и журнал остаются)
+<dir> — папка под calls/ (вызов) или opens/ (открытие без звонка).
 """
 
 from __future__ import annotations
@@ -32,6 +35,7 @@ from pathlib import Path
 
 ROOT = Path("/media/faces")
 CALLS = ROOT / "calls"
+OPENS = ROOT / "opens"
 JOURNAL = ROOT / "calls.jsonl"
 
 # Телефоны хозяев: те же адреса, что у пинг-трекеров device_tracker.alex / .tanya.
@@ -42,6 +46,8 @@ PROBE_STEP = 1.0
 # Сколько секунд вперёд пишет camera.record (duration в automations/faces.yaml).
 # Фактически ролик идёт примерно на 1 с дальше запрошенного.
 CLIP_FORWARD_S = 8
+# То же для ролика открытия без звонка (faces_open_capture).
+OPEN_FORWARD_S = 4
 FRAMES_FPS = 2
 CLIP_DAYS = 30
 # Открытие калитки позже этого после вызова к вызову не относим.
@@ -50,9 +56,13 @@ GATE_WINDOW_S = 60
 
 def call_dir_arg(raw: str) -> Path:
     path = Path(raw).resolve()
-    if CALLS.resolve() not in path.parents:
-        raise SystemExit(f"call_dir must be under {CALLS}")
+    if CALLS.resolve() not in path.parents and OPENS.resolve() not in path.parents:
+        raise SystemExit(f"dir must be under {CALLS} or {OPENS}")
     return path
+
+
+def is_open_dir(path: Path) -> bool:
+    return OPENS.resolve() in path.parents
 
 
 def write_json(path: Path, data: dict) -> None:
@@ -141,8 +151,10 @@ def wait_stable(path: Path, timeout: float = 45.0) -> bool:
 
 def cmd_extract(call_dir: Path) -> None:
     clip = call_dir / "clip.mp4"
+    # В ролике вызова отмечаем момент нажатия, в ролике открытия — момент открытия.
+    at_key, forward = ("open_at_s", OPEN_FORWARD_S) if is_open_dir(call_dir) else ("ring_at_s", CLIP_FORWARD_S)
     info: dict = {"clip": clip.name, "ok": False, "duration_s": None, "frames": 0,
-                  "fps": FRAMES_FPS, "ring_at_s": None, "error": None}
+                  "fps": FRAMES_FPS, at_key: None, "error": None}
     if not wait_stable(clip):
         info["error"] = "clip.mp4 not ready"
         write_json(call_dir / "clip.json", info)
@@ -152,8 +164,8 @@ def cmd_extract(call_dir: Path) -> None:
                               "-of", "csv=p=0", str(clip)],
                              capture_output=True, text=True, timeout=20)
         info["duration_s"] = round(float(out.stdout.strip()), 2)
-        # Момент вызова внутри ролика: всё, что до него, — запас назад.
-        info["ring_at_s"] = round(max(0.0, info["duration_s"] - CLIP_FORWARD_S - 1), 1)
+        # Момент события внутри ролика: всё, что до него, — запас назад.
+        info[at_key] = round(max(0.0, info["duration_s"] - forward - 1), 1)
     except (ValueError, subprocess.SubprocessError, FileNotFoundError) as err:
         info["error"] = f"ffprobe: {err}"
     frames = call_dir / "frames"
@@ -232,9 +244,10 @@ def cmd_log(call_arg: str, payload_b64: str) -> None:
 
 def cmd_prune() -> None:
     limit = time.time() - CLIP_DAYS * 86400
-    for clip in CALLS.glob("????-??-??/??????/clip.mp4"):
-        if clip.stat().st_mtime < limit:
-            clip.unlink()
+    for base in (CALLS, OPENS):
+        for clip in base.glob("????-??-??/??????/clip.mp4"):
+            if clip.stat().st_mtime < limit:
+                clip.unlink()
 
 
 def main() -> None:

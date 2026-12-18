@@ -146,6 +146,114 @@
         call_dir: "-"
         payload_b64: "{{ record | to_json | base64_encode | replace('\n', '') }}"
 
+- id: faces_open_capture
+  alias: Лица — ролик открытия без звонка
+  description: >
+    С 11 декабря 2026. За 8–11 декабря калитку открыли 10 раз без звонка
+    и только раз после звонка, причём 9 из 10 — самим домофоном (ключ,
+    карта, приложение), мимо HA. Такие приходы хозяев в сбор не попадали.
+    Теперь на каждое срабатывание реле без вызова за последние 60 с:
+    папка /media/faces/opens/ГГГГ-ММ-ДД/ЧЧММСС/, пинг телефонов 90 с,
+    ролик с запасом назад (~10 с до открытия, 4 с после), кадры 2 к/с.
+    Через ~95 с строка event: open_capture в журнал.
+  # parallel, а не queued: строки gate_open и соседние открытия не ждут 95 с.
+  mode: parallel
+  max: 3
+  triggers:
+    - trigger: state
+      entity_id: switch.domofon_door_relay_0
+      from: "off"
+      to: "on"
+  conditions:
+    # Был звонок — ролик уже пишет faces_capture_on_ring.
+    - condition: template
+      value_template: >
+        {% set t = state_attr('automation.litsa_zakhvat_vyzova_domofona', 'last_triggered') %}
+        {{ t is none or (trigger.to_state.last_changed - t).total_seconds() > 60 }}
+  actions:
+    - variables:
+        opened: "{{ trigger.to_state.last_changed }}"
+        opened_ts: "{{ trigger.to_state.last_changed.timestamp() }}"
+        open_dir: >-
+          /media/faces/opens/{{ trigger.to_state.last_changed.astimezone(now().tzinfo).strftime('%Y-%m-%d/%H%M%S') }}
+        phones_at_open: >
+          {% set ns = namespace(d={}) %}
+          {% for p in ['alex', 'tanya'] %}
+            {% set s = states['device_tracker.' ~ p] %}
+            {% set ns.d = dict(ns.d, **{p: {
+                 'state': s.state if s else 'missing',
+                 'changed_s_ago': ((now() - s.last_changed).total_seconds()) | round(0) if s else none
+               }}) %}
+          {% endfor %}
+          {{ ns.d }}
+    # Пинг первым: он же создаёт папку, куда пишет camera.record.
+    - action: shell_command.faces_probe
+      continue_on_error: true
+      data:
+        call_dir: "{{ open_dir }}"
+    # Поток пишет один ролик за раз. Если калитку открыли из HA, его же
+    # пишет gate_open для Telegram — тогда повтор раз в 2 с, запас назад
+    # растёт на время ожидания (тот же приём, что в gate_open).
+    - repeat:
+        sequence:
+          - action: camera.record
+            continue_on_error: true
+            target:
+              entity_id: camera.domofon_video
+            data:
+              filename: "{{ open_dir }}/clip.mp4"
+              duration: 4
+              lookback: "{{ 10 + (now().timestamp() - opened_ts) | int }}"
+          - action: shell_command.domofon_file_ready
+            continue_on_error: true
+            response_variable: clip_stat
+            data:
+              path: "{{ open_dir }}/clip.mp4"
+          - if:
+              - condition: template
+                value_template: "{{ clip_stat.stdout | default('') != 'yes' }}"
+            then:
+              - delay: "00:00:02"
+        until:
+          - condition: template
+            value_template: >
+              {{ clip_stat.stdout | default('') == 'yes' or repeat.index >= 8 }}
+    - action: shell_command.faces_extract
+      continue_on_error: true
+      data:
+        call_dir: "{{ open_dir }}"
+    - delay:
+        seconds: "{{ [0, 95 - (now().timestamp() - opened_ts)] | max | int }}"
+    - variables:
+        record: >
+          {% macro near(ent) -%}
+            {%- set t = state_attr(ent, 'last_triggered') -%}
+            {{- t is not none and ((t.timestamp() - opened_ts) | abs) < 5 -}}
+          {%- endmacro %}
+          {% set ns = namespace(now={}) %}
+          {% for p in ['alex', 'tanya'] %}
+            {% set ns.now = dict(ns.now, **{p: states('device_tracker.' ~ p)}) %}
+          {% endfor %}
+          {% set src = 'zigbee' if near('automation.domofon_otkryt_s_knopki_zigbee') == 'True'
+                       else 'ha' if near('automation.gate_open_2') == 'True'
+                       else 'domofon' %}
+          {{ {
+            'v': 1,
+            'ts': as_datetime(opened).astimezone(now().tzinfo).isoformat(timespec='milliseconds'),
+            'event': 'open_capture',
+            'source': src,
+            'phones_at_open': phones_at_open,
+            'phones_after': ns.now,
+            'sun': states('sun.sun'),
+            'sun_elevation': state_attr('sun.sun', 'elevation'),
+            'outdoor_c': states('sensor.yard_sensor_temperature') | float(none)
+          } }}
+    - action: shell_command.faces_log
+      continue_on_error: true
+      data:
+        call_dir: "{{ open_dir }}"
+        payload_b64: "{{ record | to_json | base64_encode | replace('\n', '') }}"
+
 - id: faces_prune_clips
   alias: Лица — очистка старых роликов
   description: Ролики старше 30 дней удаляются, кадры и журнал остаются.
